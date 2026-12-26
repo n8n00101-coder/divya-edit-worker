@@ -766,6 +766,41 @@ async def template_job(j, wa, note):
             pass
 
 
+
+async def realmodel_job(j, wa, note):
+    """Real-model cartoon (Ajju Dec 25-26): REALMODEL:on stamp ->
+    engines/real_model_cartoon, real CC0 GLB models, sheet first
+    note, then video upload. Coded boxes never."""
+    import hashlib
+    wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"),
+                      f"realmodel_{JOB}")
+    os.makedirs(wd, exist_ok=True)
+    app_state("running", "Real models tho cartoon short start — "
+                         "sheet mundhu thayaru chesthunna")
+    from engines.real_model_cartoon import render_sheet_and_video
+    try:
+        sheet_path, out_path = render_sheet_and_video(wd)
+    except Exception as e:
+        app_state("failed", f"Real-model render fail: {str(e)[:200]}")
+        return
+    sha = hashlib.sha256(open(out_path, "rb").read()).hexdigest()[:16]
+    up = fit_size(out_path, 23)
+    note_txt = (f"Real-model cartoon: Mint CC0 galleon+captain+sailor, "
+                f"sheet-first, characters static, sha256:{sha}")[:290]
+    rr = httpx.post(f"{WORKER}/api/runner/result",
+                    params={"job": JOB, "name": "real-model-cartoon",
+                            "note": note_txt},
+                    content=open(up, "rb").read(),
+                    headers={"x-runner-key": KEY,
+                             "content-type": "video/mp4"}, timeout=300)
+    print("realmodel upload", rr.status_code, note_txt, flush=True)
+    if rr.status_code != 200:
+        app_state("failed", f"Render ready, upload fail ({rr.status_code}).")
+        return
+    mark_result_delivered()
+    app_state("done", "Real-model cartoon short ready — sheet + video, "
+                      "characters static (rig ledhu).")
+
 async def samecode_job(j, wa, note):
     """Same-code order (Ajju Dec 21): user attached code zip + run
     as-is. Download staged bundle, safe-extract, static-scan
@@ -874,6 +909,8 @@ async def _run_job(j):
                 or __import__("usercode").detect_user_code(
                     j.get("brief") or "", j.get("user_prompt") or "")):
             return await samecode_job(j, wa, note)
+        if j.get("mode") == "create" and "REALMODEL:on" in str(j.get("brief") or ""):
+            return await realmodel_job(j, wa, note)
         if j.get("mode") == "create" and "TEMPLATES:on" in str(j.get("brief") or ""):
             return await template_job(j, wa, note)
         if j.get("mode") == "create":
