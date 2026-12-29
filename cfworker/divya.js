@@ -28341,6 +28341,7 @@ async function setupStartNext(env, n) {
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
     const runHanzo = (async () => {
       const r = await hanzoWorkerProvision(env, n, chain, rec.email).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
+      console.log("hanzo-worker", r.ok ? "done" : "fail: " + String(r.error || "").slice(0, 160));
       const chain2 = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null)) || chain;
       chain2.failReason = chain2.failReason || {};
       if (r.ok) { if (!chain2.done.includes("hanzo")) chain2.done.push("hanzo"); delete chain2.failReason.hanzo; rec.state = "done"; rec.step = "key saved"; rec.note = ""; }
