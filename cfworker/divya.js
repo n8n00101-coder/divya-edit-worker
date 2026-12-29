@@ -27905,6 +27905,50 @@ async function instantProvisionParallel(env, n, chain) {
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
   return results;
 }
+// dec29 owedfix Hanzo worker-side flow: runner egress lo OTP endpoint
+// hang (dec28 evidence), production worker egress nunchi documented
+// 4-request agent signup (docs.hanzo.ai/docs/agents) — verification
+// code Julie own AgentMail inbox / Gmail feed nunchi, PKCE login,
+// token, key mint, KEYPROV verify tharvatha maatrame seal. Code/token/
+// key eppudu log kaadhu. Max 1 code round worker lo (resend spam vaddu;
+// fail aithe exact wall failReason lo).
+async function hanzoWorkerProvision(env, n, chain, email) {
+  const em = String(email || "").trim();
+  if (!/^[^\s@]+@[^\s@]+$/.test(em)) return { ok: false, error: "Hanzo signup ki email identity ledhu" };
+  const errOf = async (r) => { const j = r ? await r.json().catch(() => ({})) : {}; const e = j && j.error; return String((e && (e.message || e.code)) || (j && (j.message || j.msg)) || "").slice(0, 200); };
+  const fd = new FormData();
+  fd.append("type", "email"); fd.append("dest", em); fd.append("email", em); fd.append("destination", em); fd.append("applicationId", "admin/hanzo-ai");
+  const rc = await fetch("https://hanzo.ai/v1/iam/verification-codes", { method: "POST", body: fd, signal: AbortSignal.timeout(25000) }).catch(() => null);
+  if (!rc || ![200, 201].includes(rc.status)) return { ok: false, error: "Hanzo verification code pampaledhu — HTTP " + (rc ? rc.status : 0) + (rc ? ": " + await errOf(rc) : " (worker egress timeout/network)") };
+  let code = "";
+  for (let i = 0; i < 18 && !code; i++) {
+    await new Promise(r => setTimeout(r, 10000));
+    const f = await fetchVerifyLink(env, n, "hanzo", { at: Date.now() - 20000, fedBad: [] }, chain && chain.at).catch(() => null);
+    if (f && f.ok && f.code) code = String(f.code);
+  }
+  if (!code) return { ok: false, error: "Hanzo verification code email lo raaledhu (180s feed wait) — mail silent-reject ayyi undochu" };
+  const verifier = [...crypto.getRandomValues(new Uint8Array(48))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const rl = await fetch("https://hanzo.ai/v1/iam/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "code", organization: "hanzo", clientId: "hanzo-ai", username: em, code, create: true, terms: "terms-2026-09-30", aup: "aup-2026-09-30", redirectUri: "http://localhost:3000/callback", responseType: "code", scope: "openid profile email", codeChallenge: challenge, codeChallengeMethod: "S256" }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+  const lj = rl ? await rl.clone().json().catch(() => ({})) : {};
+  const authCode = String((lj && lj.data) || "");
+  if (!rl || ![200, 201].includes(rl.status) || !authCode) return { ok: false, error: "Hanzo code login avvaledu — HTTP " + (rl ? rl.status : 0) };
+  const tf = new FormData();
+  tf.append("grant_type", "authorization_code"); tf.append("client_id", "hanzo-ai"); tf.append("code", authCode); tf.append("code_verifier", verifier); tf.append("redirect_uri", "http://localhost:3000/callback");
+  const rt = await fetch("https://hanzo.ai/v1/iam/oauth/token", { method: "POST", body: tf, signal: AbortSignal.timeout(25000) }).catch(() => null);
+  const tj = rt ? await rt.json().catch(() => ({})) : {};
+  const token = String((tj && (tj.access_token || tj.token)) || "");
+  if (!rt || ![200, 201].includes(rt.status) || !token) return { ok: false, error: "Hanzo token exchange avvaledu — HTTP " + (rt ? rt.status : 0) };
+  const rk = await fetch("https://api.hanzo.ai/v1/account/keys", { method: "POST", headers: { Authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ name: "julie-agent", type: "secret" }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+  const kj = rk ? await rk.json().catch(() => ({})) : {};
+  const key = String((kj && kj.key) || "");
+  if (!rk || ![200, 201].includes(rk.status) || !key) return { ok: false, error: "Hanzo key mint avvaledu — HTTP " + (rk ? rk.status : 0) };
+  const test = await KEYPROV.hanzo.test(key).catch(() => ({ ok: false, status: 0 }));
+  if (!test.ok) return { ok: false, error: "Hanzo key verify avvaledu — HTTP " + (test.status || 0) };
+  await storeKey(env, n, "hanzo", key, { source: "divya", who: test.who || "Hanzo", ok: true });
+  return { ok: true };
+}
 async function setupStartNext(env, n) {
   const chain = parseRec(await env.KV.get(`setupchain:${n}`));
   if (!chain) return { ok: false, error: "no chain" };
@@ -28289,6 +28333,28 @@ async function setupStartNext(env, n) {
   // show the verify step. Any other failure marks gemini failed and the
   // chain advances to the next provider (one provider's failure never
   // kills the chain).
+  // dec29 owedfix: Hanzo worker-side (runner egress OTP hang root) —
+  // job record running ga petti waitUntil lo flow, chat reply block
+  // kaadhu; complete ayyaka chain advance ade async lone.
+  if (nextId === "hanzo") {
+    rec.state = "running"; rec.step = "api-signup"; rec.note = "Hanzo documented email-code signup worker nunchi chesthunna — code naa inbox ke vasthundhi, nene verify chestha."; rec.upd = Date.now();
+    await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    const runHanzo = (async () => {
+      const r = await hanzoWorkerProvision(env, n, chain, rec.email).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
+      const chain2 = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null)) || chain;
+      chain2.failReason = chain2.failReason || {};
+      if (r.ok) { if (!chain2.done.includes("hanzo")) chain2.done.push("hanzo"); delete chain2.failReason.hanzo; rec.state = "done"; rec.step = "key saved"; rec.note = ""; }
+      else { if (!chain2.failed.includes("hanzo")) chain2.failed.push("hanzo"); chain2.failReason.hanzo = r.error || "Hanzo worker flow fail"; rec.state = "failed"; rec.step = "api-signup"; rec.note = chain2.failReason.hanzo; }
+      rec.upd = Date.now();
+      await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 }).catch(() => {});
+      if (chain2.current === job) chain2.current = null;
+      await env.KV.put(`setupchain:${n}`, JSON.stringify(chain2), { expirationTtl: 86400 * 7 }).catch(() => {});
+      await setupStartNext(env, n).catch(() => {});
+    })();
+    const ctxH = globalThis.__julieCtx;
+    if (ctxH && ctxH.waitUntil) ctxH.waitUntil(runHanzo); else runHanzo.catch(() => {});
+    return { ok: true, job, provider: "hanzo" };
+  }
   if (nextId === "gemini") {
     rec.state = "running"; rec.step = "creating key"; rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
