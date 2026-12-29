@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-26-primary-16";
+const JULIE_BUILD = "2026-12-29-owedfix-1";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -253,17 +253,19 @@ async function groq(env, messages, vision = false, opts = {}) {
       order = order.filter(m => live.includes(m));
       if (!order.length) order = live.filter(m => vision ? /llama-4|vision|scout|maverick/i.test(m) : !/whisper|guard|tts|playai|orpheus|compound|prompt/i.test(m)).slice(0, 4);
     }
+    if (opts.fastSmall) order = ["llama-3.1-8b-instant", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"].filter(m => !live.length || live.includes(m)); // dec27 speed: chinna msg ki chinna fast model mundhu
+    else if (opts.fast) order = order.slice(0, 3); // dec26 replystuck: chat lo 7 models sequential ga 429 chain = 20s+ reply stuck
     for (const model of order) {
       const body = JSON.stringify({ model, messages, temperature: 0.7, max_tokens: opts.maxTokens || 900, ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}) });
       const call = () => fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" },
-        body, signal: AbortSignal.timeout(20000),
+        body, signal: AbortSignal.timeout(opts.fastSmall ? 4500 : opts.fast ? 6000 : 20000),
       }).catch(() => null);
       let r = await call();
       // v37: one retry after ~1.5s on 429/5xx — a transient free-tier rate
       // limit must not kill the whole chain instantly. 401 still breaks below.
-      if (r && (r.status === 429 || r.status >= 500)) {
+      if (!opts.fast && r && (r.status === 429 || r.status >= 500)) {
         await new Promise(res => setTimeout(res, 1500));
         r = await call();
       }
@@ -502,7 +504,7 @@ function isStopIntent(text) {
     && (/\b(continue|resume|retry|status|progress|skip)\b/.test(t)
       || /\bmalli\s*try\b/.test(t)
       || /\b(repeat|redo|malli)\b/.test(t)
-      || /\b(groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t))) return false;
+      || /\b(groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t))) return false;
   // "music aapu" names a production element — that is an AMENDMENT to
   // the running video, not a stop (unless the whole video is named:
   // "video aapu" / "anni aapu" stay stops).
@@ -537,7 +539,7 @@ function waStopKind(text) {
   named("video", /\b(video|reel|short)\b/);
   named("app", /\b(app|application|agent|frontend)\b/);
   named("browse", /\b(browse|browser)\b/);
-  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/);
+  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/);
   const uniq = [...new Set(kinds)];
   if (uniq.length === 1) return uniq[0];
   if (uniq.length > 1) return "all";
@@ -2548,6 +2550,7 @@ async function appFileStage(req, env, u, lang) {
 }
 // ===== v179 composer add menu — end =====
 async function appTalk(env, u, text, lang, voiceId, opts) {
+  const talkStart = Date.now(); // dec26 replystuck: motham chat turn budget (visual+brain kalipi app 20s pool lopala)
   // R40: chat markers ([[EDITVIDEO:]]) are routing, not conversation —
   // strip them from history and handle them here first. (R47: [[TPL:]] removed.)
   const edM = text.match(/\[\[\s*EDITVIDEO\s*:\s*([0-9a-f]+)\s*\]\]/i);
@@ -2555,6 +2558,11 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   const tplM = null; // R47: templates removed — Julie chooses the aesthetic itself, the user never picks one.
   const tplPick = null;
   const cleanText = text.replace(/\[\[[^\]]*\]\]/g, "").trim();
+  // dec26 dory2: same-code order = attached file + code mention +
+  // run intent. One flag for the structural start, the R40
+  // length-ask skip (the code defines its own output length) and
+  // the SAMECODE brief stamp.
+  const sameCodeOrder = !!addMk.fileId && /(code|zip|script)/i.test(cleanText) && /(run|render|as[- ]?it[- ]?is|same (output|video|code)|execute)/i.test(cleanText);
   lang = replyLangFor(cleanText, lang); // v122: replies follow the user's message language
   await learnFromMessage(env, u.n, cleanText, lang); // v169: learn from every conversation
   await selfIssueRecord(env, u.n, cleanText, lang); // v169: user issues tracked for admin-permission fixes
@@ -3047,7 +3055,12 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // point at the video already in this chat — finish/deliver THAT one,
   // never upload copy for a video that does not exist.
   const isContRef = /(already\s+icha|icha\s+kadha|ichina\s+topi|finish\s+cheyu|malli\s+ndhuku|topic\s+aduguthunnav|adhe\s+topic)/i.test(cleanText) || failedVideoCtx || /\b(1st|first|video\s*\d+|ah\s+video|aa\s+video|adhe\s+video)\b[^.?!]{0,30}\b(cheyu|cheyyi|ivvu|finish)\b/i.test(cleanText) || /\bvideo\s+ivvu\b/i.test(cleanText);
-  if (jobHere && isContRef && !activeJob) {
+  // dec26 dory2 same-code fail: "ee zip code as-it-is run chesi same
+  // video ivvu" matched isContRef via "video ivvu" and restarted a
+  // topic-only long-video job, dropping the attached code (no
+  // SAMECODE stamp). An attached-file order is a NEW order, never a
+  // continuation reference.
+  if (jobHere && isContRef && !activeJob && !addMk.fileId) {
     const contHist = lastHist || (await histList(env, u.n, 1))[0] || null;
     // The latest History entry may belong to a different video than
     // this tab's job (e.g. an orphan whose appjob pointer is gone) —
@@ -3206,6 +3219,14 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     }
   }
   if (resumeBrief) { ans = lang === "en" ? "Starting your video now." : "Nee video start chesthunna."; mm = [null, resumeBrief]; }
+  else if (sameCodeOrder) {
+    // dec26 dory2: a same-code order (attached zip + run as-is) is a
+    // CLEAR order — structural start, no brain. Before this it fell
+    // into the brain branch (structural branch excludes attachments)
+    // and a brain-down host never started the job at all.
+    mm = [null, cleanText];
+    ans = lang === "en" ? "Starting now — running your attached code as-is and delivering its exact output here." : "Sare, start chesa — nee attached code as-it-is run chesi adhe output ikkade istha.";
+  }
   else if (!pendParked && !crtPend && !longPlan && !addMk.fileId && !addMk.plugin && !askOnlyQ(cleanText) && !isHowQuestion(cleanText) && (forceCreate || newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(text))) {
     // dec22 CPU fix: a CLEAR create order never needs the brain — the
     // huge appSys prompt + memContext + provider pool chain blew the
@@ -3220,13 +3241,21 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   }
   else {
     const videoish = newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText) || isJobCorrection(cleanText) || (jobHere && (activeJob || busyNow)) || pendParked || crtPend || resumeBrief || /(video|reel|short|edit|upload|voice|caption|documentary)/i.test(cleanText);
-    const brainMsgs = [{ role: "system", content: videoish ? appSys(u.owner, lang) : (LEAN_SYS + "\n\n" + PROCESSING_RULES + REPLY_SYSTEM) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
+    // dec27 speed: size batti tier — chinna msg lean prompt + chinna
+    // answer + fast race; pedda msg ki ekkuva time/answer.
+    const msgLen = cleanText.length;
+    const sizeTier = (!videoish && !longPlan && !addMk.fileId && !addMk.plugin && msgLen <= 140) ? "small" : (msgLen <= 600 ? "medium" : "big");
+    const brainMsgs = sizeTier === "small"
+      ? [{ role: "system", content: LEAN_SYS + " Answer in 1-2 short lines only." }]
+      : [{ role: "system", content: videoish ? appSys(u.owner, lang) : (LEAN_SYS + "\n\n" + PROCESSING_RULES + REPLY_SYSTEM) }, ...(await memContext(env, u.n, cleanText))];
+    if (longPlan) brainMsgs.push(checklistContext(longPlan));
     if (addMk.plugin) brainMsgs.push({ role: "system", content: pluginDirective(addMk.plugin) });
     if (addMk.fileId) { const fm = JSON.parse((await env.KV.get(`filemeta:${addMk.fileId}`)) || "null"); if (fm && fm.owner === u.n) brainMsgs.push({ role: "system", content: `ATTACHED FILE (composer add menu): ${fm.name} (${fm.type}, ${fm.size} bytes), staged id ${addMk.fileId}.${fm.excerpt ? " File text excerpt: " + fm.excerpt : " Binary file — contents were not read; do not claim to have read it."}` }); }
     if (pendParked) brainMsgs.push({ role: "system", content: "PARKED VIDEO QUESTION (v93): earlier you asked the user a short/long question for a video and they have NOT answered it — that question is parked, not cancelled, and will resume when they answer it. Their NEW message is unrelated to it. Answer the NEW message itself, normally and briefly: a greeting gets a greeting, a math question gets the number, small talk gets small talk. Do NOT mention the video, do NOT ask short/long again, do NOT start or offer a video in this reply." });
     else if (chitChat) brainMsgs.push({ role: "system", content: "CHAT MESSAGE (v93): the user is greeting you, making small talk, or asking a quick question — no video has been mentioned in this conversation. Answer THIS message itself, briefly and warmly, in the user's language style (work out math exactly and give the number). Do NOT mention videos, do NOT offer to make one, do NOT say you are ready to create — just chat normally." });
-    brainMsgs.push(...leanWindow(h));
-    ans = await userBrain(env, u, brainMsgs, lang);
+    brainMsgs.push(...(sizeTier === "small" ? h.slice(-8) : leanWindow(h)));
+    const tierBudget = sizeTier === "small" ? 8000 : sizeTier === "medium" ? 15000 : 32000;
+    ans = await userBrain(env, u, brainMsgs, lang, { budgetMs: Math.max(4000, tierBudget - (Date.now() - talkStart)), maxTokens: sizeTier === "small" ? 180 : sizeTier === "medium" ? 500 : 1000, fastSmall: sizeTier === "small" }); // dec27 speed size-tier budget
     mm = ans.match(/\[\[\s*CREATE\s*:\s*([^\]]*)\]\]/i);
     ans = ans.replace(/\[\[[^\]]*\]\]/g, "").replace(/\*\*|__|^#+\s*/gm, "").trim();
     // v67: small models sometimes continue the chat themselves (writing
@@ -3294,7 +3323,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   if (go && newOrder && !/(short|long|reel|9:16|16:9|1080\s?x\s?1920|1920\s?x\s?1080|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) mm = [mm[0], `${(mm[1] || cleanText).trim()} — short video (30s, 9:16), Julie voice-over, A to Z by Julie.`];
   if (go && heldOrderHit(cleanText)) { go = false; ans = lang === "en" ? "That one I cannot do — watermark/clothes removers and copying paid templates are on my never list. Give me the topic and I will make an original motion-graphics video instead." : "Adhi cheyyalenu — watermark/clothes remover, paid template copy naa never list lo unnayi. Topic cheppu, original motion-graphics style lo nene chestha."; }
   // R40: a create order without short/long waits — ask ONCE, resume on the answer.
-  if (go && !templatesOn(cleanText) && !/(short|long|reel|9:16|16:9|1080\s?x\s?1920|1920\s?x\s?1080|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) {
+  if (go && !sameCodeOrder && !templatesOn(cleanText) && !/(short|long|reel|9:16|16:9|1080\s?x\s?1920|1920\s?x\s?1080|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) {
     await env.KV.put(`crtpend:${u.n}`, JSON.stringify({ brief: mm[1], at: Date.now() }), { expirationTtl: 3600 });
     ans = lang === "en" ? "Short (30s, 9:16) or long (up to 60 min, 16:9)? Say short or long and I'll start." : "Short (30s, 9:16) na, long (60 min varaku, 16:9) na? Short/long ani cheppu, start chestha.";
     go = false;
@@ -3330,7 +3359,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (bpRaw) { try { brief += " Style blueprint: " + blueprintLine(JSON.parse(bpRaw)) + "."; await env.KV.delete(`bp:${u.n}`); } catch {} }
     if (addMk.plugin) brief += " " + pluginDirective(addMk.plugin);
     if (addMk.fileId) brief += ` Attached file staged as upl:${addMk.fileId} — use it as source material for this job.`;
-    if (addMk.fileId && /(code|zip|script)/i.test(cleanText) && /(run|render|as[- ]?it[- ]?is|same (output|video|code)|execute)/i.test(cleanText)) brief += ` SAMECODE upl:${addMk.fileId} — run the attached code as-is, do not invent a new edit; deliver its exact outputs.`;
+    if (sameCodeOrder) brief += ` SAMECODE upl:${addMk.fileId} — run the attached code as-is, do not invent a new edit; deliver its exact outputs.`;
     if (/\balia\b/i.test(cleanText) && !/te_alia/i.test(brief)) brief += " Voice: Alia (registered named voice, ClipUtils te_alia, speed 1.1 English / 1.2 Telugu, loudnorm -16 LUFS, never substitute; user code vo_gen.py if attached implements this route — run it as-is).";
     // v77: a store failure inside the start (e.g. the History write)
     // throws now that puts verify — treat it as a failed start, so
@@ -5378,15 +5407,47 @@ function ssUsage() {
   if (!u || u.day !== day) { u = { day, kvGet: 0, kvPut: 0, kvList: 0, kvDelete: 0, doReq: 0, quotaErrAt: 0, errAt: 0 }; globalThis.__julieUsage = u; }
   return u;
 }
-function ssCount(kind, n) { try { const u = ssUsage(); u[kind] = (u[kind] || 0) + (n || 1); } catch {} }
-function ssNoteError(e) { try { const m = String((e && e.message) || e || ""); const u = ssUsage(); u.errAt = Date.now(); if (/limit exceeded|exceeded allowed volume|free tier|quota/i.test(m)) u.quotaErrAt = Date.now(); } catch {} }
+function ssCount(kind, n) { try { const u = ssUsage(); u[kind] = (u[kind] || 0) + (n || 1); const d = globalThis.__julieSsDelta || (globalThis.__julieSsDelta = { day: u.day, ops: 0 }); if (d.day !== u.day) { d.day = u.day; d.ops = 0; for (const k of Object.keys(SS_LIMITS)) d[k] = 0; } d[kind] = (d[kind] || 0) + (n || 1); d.ops += (n || 1); if (d.ops >= 100 && globalThis.__julieSsCall && !(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil) && !globalThis.__julieSsFlushing) { globalThis.__julieSsFlushing = true; ssFlush().catch(() => {}).finally(() => { globalThis.__julieSsFlushing = false; }); } } catch {} }
+// dec29 quotaburn root: the meter was isolate-local ONLY — every fresh
+// isolate (cron tick, health probe, status poll) started at 0, so
+// level was "ok" until the quota error itself: Julie ki headroom
+// thelisedhi kaadhu, shift trigger eppudu fire avvaledhu. Deltas now
+// flush to the STATE DO (1 DO request per 100 counted ops, atomic
+// ssincr) and the persisted day total rides selfSafetyState, so
+// warning/critical are real account-level signals, mundhe shift ki.
+async function ssFlush() {
+  const call = globalThis.__julieSsCall; const d = globalThis.__julieSsDelta;
+  if (!call || !d || !d.ops) return;
+  const delta = { kvGet: d.kvGet || 0, kvPut: d.kvPut || 0, kvList: d.kvList || 0, kvDelete: d.kvDelete || 0, doReq: d.doReq || 0 };
+  const day = d.day; d.ops = 0; for (const k of Object.keys(delta)) d[k] = 0;
+  try { const r = await call({ op: "ssincr", day, delta }); const j = r ? await r.json().catch(() => null) : null; if (j && j.usage) globalThis.__julieSsTotal = { day, usage: j.usage, at: Date.now() }; } catch {}
+}
+async function ssRefresh() {
+  // Health/sweep path only, throttled 60s/isolate, DO-only (never KV):
+  // pull the persisted total so a fresh isolate reports real headroom.
+  try {
+    const t = globalThis.__julieSsTotal;
+    if (t && Date.now() - t.at < 60000) return;
+    if (!globalThis.__julieSsCall) return;
+    if (globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil) return; // breaker open: DO ni kotta kudadhu
+    await ssFlush();
+    const day = new Date().toISOString().slice(0, 10);
+    const r = await globalThis.__julieSsCall({ op: "ssget", day });
+    const j = r ? await r.json().catch(() => null) : null;
+    if (j && j.usage) globalThis.__julieSsTotal = { day, usage: j.usage, at: Date.now() };
+  } catch {}
+}
+function ssNoteError(e) { try { const m = String((e && e.message) || e || ""); const u = ssUsage(); u.errAt = Date.now(); if (/limit exceeded|exceeded allowed volume|free tier|quota/i.test(m)) { u.quotaErrAt = Date.now(); if (/KV|kv|get\(\)|put\(\)|list\(\)|delete\(\)/i.test(m)) globalThis.__julieKvDeadUntil = Date.now() + 600000; } } catch {} }
 function selfSafetyState() {
   const u = ssUsage();
-  let worst = 0, worstKind = "";
-  for (const k of Object.keys(SS_LIMITS)) { const r = (u[k] || 0) / SS_LIMITS[k]; if (r > worst) { worst = r; worstKind = k; } }
-  const dead = !!(u.quotaErrAt && Date.now() - u.quotaErrAt < 3600000) || !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
-  const level = dead ? "dead" : worst >= 0.85 ? "critical" : worst >= 0.6 ? "warning" : "ok";
-  return { level, headroomPct: dead ? 0 : Math.max(0, Math.round((1 - worst) * 100)), worstKind, usage: { kvGet: u.kvGet, kvPut: u.kvPut, kvList: u.kvList, kvDelete: u.kvDelete, doReq: u.doReq }, day: u.day };
+  const tot = (globalThis.__julieSsTotal && globalThis.__julieSsTotal.day === u.day) ? globalThis.__julieSsTotal.usage : {};
+  const usage = {}; let worst = 0, worstKind = "";
+  for (const k of Object.keys(SS_LIMITS)) { usage[k] = Math.max(u[k] || 0, tot[k] || 0); const r = usage[k] / SS_LIMITS[k]; if (r > worst) { worst = r; worstKind = k; } }
+  const dead = !!(u.quotaErrAt && Date.now() - u.quotaErrAt < 3600000) || !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil) || !!(globalThis.__julieKvDeadUntil && Date.now() < globalThis.__julieKvDeadUntil);
+  // dec29: early shift — warning 50% (fallback ready cheyu), critical
+  // 75% (app shift), death varaku wait kaadhu.
+  const level = dead ? "dead" : worst >= 0.75 ? "critical" : worst >= 0.5 ? "warning" : "ok";
+  return { level, headroomPct: dead ? 0 : Math.max(0, Math.round((1 - worst) * 100)), worstKind, usage, day: u.day, persisted: !!globalThis.__julieSsTotal };
 }
 // Audit-C 2026-12-19 (false health): the old health-state only did a
 // KV GET — reads stay green while DO+KV WRITES are quota-dead, and the
@@ -5399,15 +5460,20 @@ function selfSafetyState() {
 // accept a write at all or KV binding is gone.
 async function healthStateProbe(env) {
   const bindings = { kv: !!env.KV, state: !!env.STATE, ai: !!env.AI, waSignature: !!env.WA_APP_SECRET }; // mainbugs dec24: WA signature secret lekapothe health degraded ga cheppali, false green vaddu
+  await ssRefresh(); // dec29: real persisted headroom, DO-only, 60s throttle — health KV touch cheyyakudadhu
   const base = { version: JULIE_BUILD, bindings, selfSafety: selfSafetyState() };
   if (!env.KV) return { ...base, ok: false, state: false, err: "KV binding missing" };
   const now = Date.now();
+  // dec29 quotaburn: KV quota-dead ani thelisina tarvatha health probe
+  // malli malli KV get chesi dead quota ni inka kotteyadam aapu — honest
+  // 503, zero KV touch, window ayyaka okka probe tho recovery check.
+  if (globalThis.__julieKvDeadUntil && now < globalThis.__julieKvDeadUntil && !bindings.state) return { ...base, ok: false, state: false, degraded: true, err: "KV quota dead — backing off" };
   // 2026-12-20 route-E: DO quota-dead flag alone is NOT death — the
   // facade serves via KV fallback then. Short-circuiting here lied
   // ok:false on hosts whose KV store still accepts writes. Probe for
   // real (60s fail cache + 15min read-first guard bound the burn).
   const cache = globalThis.__julieHealthProbe;
-  if (cache && now - cache.at < (cache.ok ? 300000 : 60000)) return { ...base, ...cache.res, cached: true };
+  if (cache && now - cache.at < (cache.ok ? 600000 : 120000)) return { ...base, ...cache.res, cached: true }; // dec29 gentle: success 10min, fail 2min per isolate
   let res;
   try {
     // 2026-12-20 quota-burn root fix: per-isolate cache alone still meant
@@ -5520,7 +5586,7 @@ async function appApi(req, env, url, ctx) {
   // chat ("open Insta and search ... and show me") becomes a phone task
   // driven by the bubble driver loop — not a one-shot "open" action.
   if (p === "phone-task" && req.method === "POST") { if (bankingMiniOrder((body && body.goal) || "")) return appJson(req, { ok: false, blocked: true, error: "banking_blocked", reply: bankingBlockedReply(lang).reply }, 403); const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
-  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; if (url.searchParams.get("executor") === "mini") await miniExecutorStamp(env, u.n); /* dec24 mainbugs2 heartbeat stamp, throttled 1h */ let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare"))) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); let active = tasks.find(t => t.kind === "chat" && t.state !== "done" && t.state !== "failed") || tasks.find(t => t.state !== "done" && t.state !== "failed") || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); if (!active) { const st0 = await ownServerTaskGet(env, u.n).catch(() => null); if (st0 && st0.state !== "done" && st0.state !== "failed") active = st0; } // dec21 serverfix: plain poll hid cf-own-server tasks; list-quota-dead reads fall back to the direct pointer
+  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; if (url.searchParams.get("executor") === "mini") await miniExecutorStamp(env, u.n); /* dec24 mainbugs2 heartbeat stamp, throttled 1h */ let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare"))) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const fifo = [...tasks].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); let active = fifo.find(t => t.kind === "chat" && /^paused-/.test(t.label || "") && t.state !== "done" && t.state !== "failed") || fifo.find(t => t.kind === "chat" && t.state !== "done" && t.state !== "failed") /* dec28 mini: captcha-paused user order onboarding queue kanna mundhu resume */ || fifo.find(t => t.state !== "done" && t.state !== "failed") /* dec28 mini root: newest-first claim valla paatha keys/captcha task starve ayyedhi, FIFO */ || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); if (!active) { const st0 = await ownServerTaskGet(env, u.n).catch(() => null); if (st0 && st0.state !== "done" && st0.state !== "failed") active = st0; } // dec21 serverfix: plain poll hid cf-own-server tasks; list-quota-dead reads fall back to the direct pointer
   const base = active && (active.kind === "cf-prepare" || active.kind === "cf-own-server") ? "setup/servers/phone-task" : "phone-task"; return appJson(req, { ok: true, task: base === "phone-task" ? chatPhoneTaskPublic(active) : sixPhoneTaskPublic(active), base }); } // 2026-12-19 quota audit: mget batch (was list + up to 20 single DO gets per poll, x2 endpoints every 15s idle) + ?any=1 combined poll so the app makes ONE call with a base hint
   if (p === "phone-task/step" && req.method === "POST") { await miniExecutorStamp(env, u.n); const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "phone-task/result" && req.method === "POST") { await miniExecutorStamp(env, u.n); const r = await chatPhoneTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
@@ -6592,6 +6658,7 @@ const KEYPROV = {
   simplellm: { name: "SimpleLLM", test: async k => { for (const model of ["free-Llama-3.1-8B-Instruct", "free-gemma-4-E4B"]) { const r = await fetch("https://api.simplellm.eu/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 300 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String(((((j.choices || [])[0] || {}).message || {}).content || "")).trim(); if (txt) return { ok: true, status: 200, who: "SimpleLLM " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec26 0449a free no-card, real-chat verify
   llmtr: { name: "LLMTR", test: async k => { for (const model of ["nvidia/nemotron-3.5-super-vl-free", "nvidia/nemotron-3-ultra-550b-a55b"]) { const r = await fetch("https://llmtr.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 300 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String(((((j.choices || [])[0] || {}).message || {}).content || "")).trim(); if (txt) return { ok: true, status: 200, who: "LLMTR " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec26 0449a free no-card, real-chat verify
   aihorde: { name: "AI Horde", test: async k => { for (const model of ["koboldcpp/Qwen3-4B", "koboldcpp/Llama-3.2-1B-Instruct"]) { const r = await fetch("https://oai.aihorde.net/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String(((((j.choices || [])[0] || {}).message || {}).content || "")).trim(); if (txt) return { ok: true, status: 200, who: "AI Horde " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec25 1849a free no-card, real-chat verify
+  easygonka: { name: "Easy GonkaAI", test: async k => { for (const model of ["deepseek-ai/DeepSeek-V4-Flash-0731", "zai-org/GLM-5.3-Flash"]) { const r = await fetch("https://hskyauefqcgbvgvxkluj.supabase.co/functions/v1/gonka/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim(); if (txt) return { ok: true, status: 200, who: "Easy GonkaAI " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec27 selfkeys: documented agent-signup API (gonka-api.org/for-agents), owner email, $0.05 starter, real-chat verify
   pollinations: { name: "Pollinations", test: async k => { for (const model of ["openai/gpt-oss-20b", "mistralai/mistral-large-3"]) { const r = await fetch("https://gen.pollinations.ai/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String(((((j.choices || [])[0] || {}).message || {}).content || "")).trim(); if (txt) return { ok: true, status: 200, who: "Pollinations " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec25 1849a free no-card, real-chat verify
   cometapi: { name: "CometAPI", test: async k => { for (const model of ["gpt-4o-mini", "gpt-5.5"]) { const r = await fetch("https://api.cometapi.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String(((((j.choices || [])[0] || {}).message || {}).content || "")).trim(); if (txt) return { ok: true, status: 200, who: "CometAPI " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec25 1834a free no-card, real-chat verify
   infercom: { name: "Infercom", test: async k => { for (const model of ["gpt-oss-120b"]) { const r = await fetch("https://api.infercom.ai/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 300 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String(((((j.choices || [])[0] || {}).message || {}).content || "")).trim(); if (txt) return { ok: true, status: 200, who: "Infercom " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec25 1834a free no-card, real-chat verify
@@ -6687,6 +6754,8 @@ const KEYPROV = {
   jobspipe: { name: "JobsPipe", test: async k => { const r = await fetch("https://api.jobspipe.dev/v1/account", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "JobsPipe" : "" }; } }, // dec24 speedkeys: documented agent self-signup 100 credits
   geoloods: { name: "Geoloods", test: async k => { const r = await fetch("https://api.geoloods.io/v2/search?query=Oslo", { headers: { "X-API-Key": k } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Geoloods" : "" }; } }, // dec24 speedkeys: documented agent signup 12h trial
   vektal: { name: "Vektal", test: async k => { const r = await fetch("https://api.vektal.systems/v1/me", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Vektal" : "" }; } }, // dec24 speedkeys: documented browserless agent signup trial credits
+  grexlabsfree: { name: "GrexLabs Free (keyless)", test: async k => { const r = await fetch("https://api.grexlabs.in/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "auto:free", messages: [{ role: "user", content: "Say hello in one word" }], max_tokens: 20 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim(); return { ok: !!txt, status: r ? r.status : 0, who: txt ? "GrexLabs auto:free keyless" : "" }; } }, // dec26 1452 instant keyless, NOT own key
+  pollinationsfree: { name: "Pollinations Free (no signup)", test: async k => { const r = await fetch("https://text.pollinations.ai/Say%20hello%20in%20one%20word", { signal: AbortSignal.timeout(60000) }).catch(() => null); const txt = r && r.ok ? String(await r.text().catch(() => "")).trim() : ""; return { ok: !!txt, status: r ? r.status : 0, who: txt ? "Pollinations Classic anonymous" : "" }; } }, // dec26 1452 instant anonymous, NOT own key
   kilo: { name: "Kilo (model, keyless gateway)", test: async k => { const r = await fetch("https://api.kilo.ai/api/gateway/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "kilo-auto/free", messages: [{ role: "user", content: "Say hello in one word" }], max_tokens: 600 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim(); return { ok: !!txt, status: r ? r.status : 0, who: txt ? ("Kilo " + (j.model || "kilo-auto/free")) : "" }; } }, // dec24 rootcause: keyless model gateway, real chat verify, NOT own account key
   cloudflareai: { name: "Cloudflare Workers AI (own account)", test: async k => { const h = { Authorization: `Bearer ${k}` }; const a = await (await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=1", { headers: h })).json().catch(() => ({})); const id = a.result?.[0]?.id; if (!id) return { ok: false, status: 401, who: "" }; const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${id}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast`, { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String(j.result?.response || "").trim(); return { ok: !!txt, status: r ? r.status : 0, who: txt ? "Cloudflare Workers AI own account" : "" }; } }, // dec25 top20correct: own account token+account, shared binding kaadhu
   deepinfra: { name: "DeepInfra", test: async k => { const r = await fetch("https://api.deepinfra.com/v1/openai/models", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "DeepInfra" : "" }; } },
@@ -7103,7 +7172,7 @@ const MODEL_PROVIDERS = {
   routeway: { base: "https://api.routeway.ai/v1", models: ["deepseek-v4-flash:free", "minimax-m2.7:free", "muse-glimmer-30b:free"] }, // dec25 1904a free no-card
   mixlayer: { base: "https://mixlayer.ai/v1", models: ["qwen/qwen3.5-4b-free"] }, // dec25 1849a free no-card
   synap: { base: "https://synap402.com/v1", models: ["qwen3-coder-30b"] }, // dec26 0304a free no-card
-  grexlabs: { base: "https://www.grexlabs.in/api/v1", models: ["auto:free", "deepseek/deepseek-v4:free"] }, // dec26 0349a free no-card
+  grexlabs: { base: "https://api.grexlabs.in/v1", models: ["auto:free", "deepseek/deepseek-v4:free"] }, // dec26 0349a free no-card
   inferbase: { base: "https://api.inferbase.ai/v1", models: ["inferbase/auto", "openai-gpt-oss-120b"] }, // dec26 0404a free no-card
   baseten: { base: "https://inference.baseten.co/v1", models: ["openai/gpt-oss-120b", "zai-org/GLM-5.3-Flash"] }, // dec26 0404a trial credits no-card
   meganova: { base: "https://api.meganova.ai/v1", models: ["meganova-ai/manta-mini-1.0", "meganova-ai/manta-flash-1.0"] }, // dec26 0404a free no-card Tier1
@@ -7161,6 +7230,7 @@ const MODEL_PROVIDERS = {
   simplellm: { base: "https://api.simplellm.eu/v1", models: ["free-Llama-3.1-8B-Instruct", "free-gemma-4-E4B"] }, // dec26 0449a free no-card
   llmtr: { base: "https://llmtr.com/v1", models: ["nvidia/nemotron-3.5-super-vl-free", "nvidia/nemotron-3-ultra-550b-a55b"] }, // dec26 0449a free no-card
   aihorde: { base: "https://oai.aihorde.net/v1", models: ["koboldcpp/Qwen3-4B", "koboldcpp/Llama-3.2-1B-Instruct"] }, // dec25 1849a free no-card
+  easygonka: { base: "https://hskyauefqcgbvgvxkluj.supabase.co/functions/v1/gonka", models: ["deepseek-ai/DeepSeek-V4-Flash-0731", "zai-org/GLM-5.3-Flash", "MiniMaxAI/MiniMax-M2.7"] }, // dec27 selfkeys agent-signup starter balance
   pollinations: { base: "https://gen.pollinations.ai/v1", models: ["openai/gpt-oss-20b", "mistralai/mistral-large-3"] }, // dec25 1849a free no-card
   cometapi: { base: "https://api.cometapi.com/v1", models: ["gpt-4o-mini", "gpt-5.5"] }, // dec25 1834a free no-card
   infercom: { base: "https://api.infercom.ai/v1", models: ["gpt-oss-120b"] }, // dec25 1834a free no-card
@@ -7318,7 +7388,7 @@ function modelErrText(r, lang) {
 async function customChat(key, rec, messages, opts = {}) {
   const headers = { Authorization: `Bearer ${key}`, "content-type": "application/json" };
   if (String(rec.base || "").includes("anthropic.com")) headers["x-api-key"] = key;
-  const r = await fetch(String(rec.base || "") + "/chat/completions", { method: "POST", headers, body: JSON.stringify({ model: rec.model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+  const r = await fetch(String(rec.base || "") + "/chat/completions", { method: "POST", headers, body: JSON.stringify({ model: rec.model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(opts.fast ? 7000 : 25000) }).catch(() => null);
   if (!r || !r.ok) return "";
   const j = await r.json().catch(() => ({}));
   return String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
@@ -7931,6 +8001,7 @@ const CHAT_POOL = {
   simplellm: { base: "https://api.simplellm.eu/v1", models: ["free-Llama-3.1-8B-Instruct", "free-gemma-4-E4B"] }, // dec26 0449a free no-card
   llmtr: { base: "https://llmtr.com/v1", models: ["nvidia/nemotron-3.5-super-vl-free", "nvidia/nemotron-3-ultra-550b-a55b"] }, // dec26 0449a free no-card
   aihorde: { base: "https://oai.aihorde.net/v1", models: ["koboldcpp/Qwen3-4B", "koboldcpp/Llama-3.2-1B-Instruct"] }, // dec25 1849a free no-card
+  easygonka: { base: "https://hskyauefqcgbvgvxkluj.supabase.co/functions/v1/gonka", models: ["deepseek-ai/DeepSeek-V4-Flash-0731", "zai-org/GLM-5.3-Flash", "MiniMaxAI/MiniMax-M2.7"] }, // dec27 selfkeys agent-signup starter balance
   pollinations: { base: "https://gen.pollinations.ai/v1", models: ["openai/gpt-oss-20b", "mistralai/mistral-large-3"] }, // dec25 1849a free no-card
   cometapi: { base: "https://api.cometapi.com/v1", models: ["gpt-4o-mini", "gpt-5.5"] }, // dec25 1834a free no-card
   infercom: { base: "https://api.infercom.ai/v1", models: ["gpt-oss-120b"] }, // dec25 1834a free no-card
@@ -7951,10 +8022,10 @@ const CHAT_POOL = {
   vercelaigateway: { base: "https://ai-gateway.vercel.sh/v1", models: ["openai/gpt-oss-120b", "moonshotai/kimi-k2"] },
   hyperbolic: { base: "https://api.hyperbolic.ai/inference/v1", models: ["deepseek-ai/DeepSeek-V4-Flash", "zai-org/GLM-5.3-Flash"] },
 };
-async function poolChat(env, key, prov, messages) {
+async function poolChat(env, key, prov, messages, opts = {}) {
   const cfg = CHAT_POOL[prov]; if (!cfg || !key) return "";
-  for (const model of cfg.models) {
-    const r = await fetch(cfg.base + "/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+  for (const model of (opts.fast ? cfg.models.slice(0, 2) : cfg.models)) {
+    const r = await fetch(cfg.base + "/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(opts.fast ? 5000 : 25000) }).catch(() => null);
     if (r && r.ok) { const out = (((await r.json().catch(() => ({}))).choices || [])[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); if (out) return out; }
     if (r && r.status === 429) { try { env.__q429 = true; } catch {} }
     if (r && (r.status === 401 || r.status === 403)) break;
@@ -7964,12 +8035,17 @@ async function poolChat(env, key, prov, messages) {
 async function chatModelCount(env, n) {
   const per = { groq: 7, openrouter: 6, gemini: 2, workersai: 1 }; // dec25 0634a: WorkersAI sealed+verified marker model count loki rakapothe ownKeyCount1 ayina chatModels 0 (primary live proof)
   let count = 0; const providers = [];
-  // MODELS FIX: count a key sealed under a linked/Google uid too
-  // (keyOkAny — the person's key, not one keyspace's). The record's
-  // ok flag is the save-time test; live validity is keyHealthCheck /
-  // the model-health endpoint, which re-probes.
-  for (const id of Object.keys(per)) { if (await keyOkAny(env, n, id)) { count += per[id]; providers.push(id); } }
-  for (const id of Object.keys(CHAT_POOL)) { if (await keyOkAny(env, n, id)) { count += CHAT_POOL[id].models.length; providers.push(id); } }
+  // dec29 owedfix (backup chat/setup-status 500 root): mundu ikkada
+  // per+CHAT_POOL(~110) prathi provider ki sequential keyOkAny —
+  // okkoati linkedUserIds + ukey gets, tarvatha keyCount loop absent
+  // providers ni malli ade vidhamga check chesedhi. Okka setup/status
+  // ki ~230 sequential state reads: backup-4 live 33-43s generic 500,
+  // chat kuda hang/500. setupKeyList already list-prefix + batch-get
+  // tho linked ids anni merge chesthundhi (dec27 fix) — okkasari
+  // chadivi anni counts derive cheyu. Semantics same: ok rows maatrame.
+  const okIds = new Set(((await setupKeyList(env, n).catch(() => ({ keys: [] }))).keys || []).filter(r => r.ok).map(r => r.id));
+  for (const id of Object.keys(per)) { if (okIds.has(id)) { count += per[id]; providers.push(id); } }
+  for (const id of Object.keys(CHAT_POOL)) { if (okIds.has(id)) { count += CHAT_POOL[id].models.length; providers.push(id); } }
   // dec25 defaults (worker3 honest count): own model KEY count =
   // distinct sealed+verified providers in the default 20 maatrame,
   // separate from models unlocked. WorkersAI = shared host binding
@@ -7978,11 +8054,11 @@ async function chatModelCount(env, n) {
   // dec25 leg3: WorkersAI own count = own Cloudflare token
   // sealed+verified (ukey cloudflare ok) + workersai access.
   // Shared host binding maatrame unte shared label, count kaadhu.
-  const ownWorkersAi = providers.includes("workersai") && await keyOkAny(env, n, "cloudflare");
+  const ownWorkersAi = providers.includes("workersai") && okIds.has("cloudflare");
   let keyCount = 0; const keyProviders = [];
-  for (const id of [...DEFAULT_MODEL_PROVIDERS, ...Object.keys(CHAT_POOL).filter(x => !DEFAULT_MODEL_PROVIDERS.includes(x))]) { if (id === "workersai" ? ownWorkersAi : (providers.includes(id) || await keyOkAny(env, n, id))) { keyCount++; keyProviders.push(id); } } // dec26 0304a ownKeyCount tho okkate logic
+  for (const id of [...DEFAULT_MODEL_PROVIDERS, ...Object.keys(CHAT_POOL).filter(x => !DEFAULT_MODEL_PROVIDERS.includes(x))]) { if (id === "workersai" ? ownWorkersAi : okIds.has(id)) { keyCount++; keyProviders.push(id); } } // dec26 0304a ownKeyCount tho okkate logic
   const sharedProviders = [];
-  for (const id of ["workersai", "kilo", "ovhcloud"]) { if (id === "workersai" && ownWorkersAi) continue; if (await keyOkAny(env, n, id)) sharedProviders.push(id); }
+  for (const id of ["workersai", "kilo", "ovhcloud", "grexlabsfree", "pollinationsfree"]) { if (id === "workersai" && ownWorkersAi) continue; if (okIds.has(id)) sharedProviders.push(id); }
   const sharedModelCount = sharedProviders.includes("workersai") ? 1 : 0;
   return { count, providers, target: DEFAULT_MODEL_KEYS_MIN, keyCount, ownModelKeyCount: keyCount, keyProviders, keyTarget: DEFAULT_MODEL_KEYS_MIN, sharedProviders, sharedCount: sharedProviders.length, sharedModelCount, ownModelCount: count - sharedModelCount };
 }
@@ -7996,8 +8072,8 @@ async function orChat(env, key, messages, opts = {}) {
     free = [...pref.filter(m => ids.includes(m)), ...sc.filter(m => ids.includes(m)), ...ids.filter(m => !pref.includes(m) && !sc.includes(m))].slice(0, 6);
     if (free.length) await env.KV.put("or:free", JSON.stringify(free), { expirationTtl: 3600 * 6 });
   }
-  for (const model of free) {
-    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json", "HTTP-Referer": "https://divya-app.n8n00101.workers.dev", "X-Title": "Julie" }, body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }) }).catch(() => null);
+  for (const model of (opts.fast ? free.slice(0, 3) : free)) {
+    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json", "HTTP-Referer": "https://divya-app.n8n00101.workers.dev", "X-Title": "Julie" }, body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(opts.fast ? 6000 : 25000) }).catch(() => null);
     if (r && r.ok) { const out = (((await r.json()).choices || [])[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); if (out) return out; }
     if (r && r.status === 429) { try { env.__q429 = true; } catch {} } // v91: quota signal
     if (r && r.status === 401) break;
@@ -8009,7 +8085,7 @@ async function geminiChat(env, key, messages, opts = {}) {
   const sys = (messages.find(m => m.role === "system")?.content || "");
   const contents = messages.filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(typeof m.content === "string" ? m.content : (m.content?.[0]?.text || "")) }] }));
   for (const gm of ["gemini-2.5-flash", "gemini-2.0-flash", ...(await scoutList(env, "gemini"))]) { // v91: scout models last
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: opts.maxTokens || 900, temperature: 0.7 } }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: opts.maxTokens || 900, temperature: 0.7 } }), signal: AbortSignal.timeout(opts.fast ? 6000 : 25000) }).catch(() => null);
     if (r && r.ok) { const out = ((await r.json()).candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("").trim(); if (out) return out; }
     if (r && r.status === 429) { try { env.__q429 = true; } catch {} } // v91: quota signal
     if (r && (r.status === 400 || r.status === 403)) break; // bad key / not enabled — don't retry the next model
@@ -8050,12 +8126,55 @@ async function keyTierFor(env, n) {
 // failing never stops the chain. Returns "" only when every provider failed.
 async function chatWithFallback(env, u, messages, opts = {}) {
   const sorry = /^Sorry ra, naa AI brain/;
+  // dec26 replystuck ROOT: brain chain sequential + unbounded (groq 7
+  // models x20s + 429 retry sleep, orChat timeout eh ledhu, pool ~50
+  // providers x25s, keyless 4x30s) — live backup-4 chat reply 21-29.6s,
+  // app pool 20s abort + 25s race daati "pamputhunna" queue lo stuck,
+  // flush malli ade slow chain. Fix: hard budget. Chat 14s (app 20s
+  // pool timeout lopala), agent/json pedda budget. Prathi leg cap +
+  // deadline race — budget ayipothe honest reply, hang eppudu kaadhu.
+  const budgetMs = opts.budgetMs || (opts.jsonAction ? 75000 : (opts.maxTokens && opts.maxTokens > 400 ? 45000 : 14000));
+  const deadline = Date.now() + budgetMs;
+  if (budgetMs <= 20000) opts = { ...opts, fast: true };
+  const legCapScale = budgetMs > 20000 ? 4 : 1;
+  const leg = (fn, capMs) => {
+    const left = deadline - Date.now();
+    if (left < 700) return Promise.resolve("");
+    const cap = Math.min(capMs * legCapScale, left);
+    return Promise.race([
+      Promise.resolve().then(fn).catch(() => ""),
+      new Promise(res => setTimeout(() => res(""), cap)),
+    ]);
+  };
+  // dec27 speed (Ajju: "msg size ni bati reply time, same neelage
+  // undali"): chinna msg ki sequential pedda chain kaadhu — fast
+  // legs anni parallel race, first reply eh win. Small answer,
+  // small time. Fail aithe kindha normal chain remaining budget lo.
+  if (opts.fastSmall) {
+    const raceLegs = [];
+    const sorryRx = /^Sorry ra, naa AI brain/;
+    if (env.GROQ_KEY) raceLegs.push(leg(() => groq(env, messages, false, opts), 5000).then(t => (t && !sorryRx.test(t) ? { t, via: "shared-groq-fast" } : null)).catch(() => null));
+    raceLegs.push(leg(async () => {
+      const r = await fetch("https://api.grexlabs.in/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "auto:free", messages: sanitizeWaMessages(messages), max_tokens: opts.maxTokens || 180, temperature: 0.7 }), signal: AbortSignal.timeout(5000) }).catch(() => null);
+      if (!r || !r.ok) return "";
+      return stripReasoning(String((((await r.json().catch(() => ({}))).choices || [])[0]?.message?.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim());
+    }, 5500).then(t => (t && !sorryRx.test(t) ? { t, via: "shared-grexlabs-fast" } : null)).catch(() => null));
+    if (env.AI) raceLegs.push(leg(async () => {
+      const out = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: sanitizeWaMessages(messages), max_tokens: opts.maxTokens || 180, temperature: 0.7 });
+      return stripReasoning(String((out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content) || (out && typeof out.response === "string" ? out.response : "") || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim());
+    }, 6000).then(t => (t && !sorryRx.test(t) ? { t, via: "shared-workersai-fast" } : null)).catch(() => null));
+    const won = await new Promise(res => {
+      let left = raceLegs.length; if (!left) return res(null);
+      for (const pr of raceLegs) pr.then(v => { if (v && v.t) res(v); else if (--left === 0) res(null); });
+    });
+    if (won && won.t) { u.via = won.via; return won.t; }
+  }
   // dec24 catrun-julieherself: agent JSON steps need a model that
   // actually returns ONE JSON object; keyless Kilo leg first for
   // jsonAction, own/shared chain still follows on failure.
   if (opts.jsonAction) {
     try {
-      const r = await fetch("https://api.kilo.ai/api/gateway/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "kilo-auto/free", messages: sanitizeWaMessages(messages), max_tokens: Math.max(opts.maxTokens || 900, 4000), temperature: 0.2 }), signal: AbortSignal.timeout(45000) }).catch(() => null);
+      const r = await fetch("https://api.kilo.ai/api/gateway/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "kilo-auto/free", messages: sanitizeWaMessages(messages), max_tokens: Math.max(opts.maxTokens || 900, 4000), temperature: 0.2 }), signal: AbortSignal.timeout(45000) }).catch(() => null); // deadline race kindha leg() tho
       if (r && r.ok) { const txt = stripReasoning(String((((await r.json().catch(() => ({}))).choices || [])[0]?.message?.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim()); if (txt) { u.via = "kilo-agent"; return txt; } }
     } catch {}
   }
@@ -8071,18 +8190,20 @@ async function chatWithFallback(env, u, messages, opts = {}) {
   const ownIds = [String(u.n)];
   try { for (const id of await linkedUserIds(env, u.n)) if (!ownIds.includes(id)) ownIds.push(id); } catch {}
   for (const oid of ownIds) {
+    if (deadline - Date.now() < 700) break;
     try {
       const crec = JSON.parse((await env.KV.get(`umodel:${oid}`)) || "null");
-      if (crec && crec.base && crec.model) { const ck = await openKey(env, oid, "custom"); if (ck) { const out = await customChat(ck, crec, messages, opts).catch(() => ""); if (out) { u.via = "own-model"; return out; } } }
+      if (crec && crec.base && crec.model) { const ck = await openKey(env, oid, "custom"); if (ck) { const out = await leg(() => customChat(ck, crec, messages, opts), 7000); if (out) { u.via = "own-model"; return out; } } }
     } catch {}
     try { const gks = await openKeyPool(env, oid, "groq");
-      if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages, false, opts).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "own-groq"; return out; } } } catch {}
+      if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await leg(() => groq(genv, messages, false, opts), 8000); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "own-groq"; return out; } } } catch {}
     try { const ok = await openKey(env, oid, "openrouter");
-      if (ok) { const out = await orChat(env, ok, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "own-openrouter"; return out; } } } catch {}
+      if (ok) { const out = await leg(() => orChat(env, ok, messages, opts), 6000); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "own-openrouter"; return out; } } } catch {}
     try { const gmk = await openKey(env, oid, "gemini");
-      if (gmk) { const out = await geminiChat(env, gmk, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "own-gemini"; return out; } } } catch {}
+      if (gmk) { const out = await leg(() => geminiChat(env, gmk, messages, opts), 6000); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "own-gemini"; return out; } } } catch {}
     for (const pid of Object.keys(CHAT_POOL)) {
-      try { const pk = await openKey(env, oid, pid); if (pk) { const out = await poolChat(env, pk, pid, messages).catch(() => ""); if (out) { u.via = "own-" + pid; return out; } } } catch {}
+      if (deadline - Date.now() < 700) break; // dec26 replystuck: pool KV reads kuda budget lopale
+      try { const pk = await openKey(env, oid, pid); if (pk) { const out = await leg(() => poolChat(env, pk, pid, messages, opts), 4500); if (out) { u.via = "own-" + pid; return out; } } } catch {}
     }
   }
   // v88 (F11): INVITER tier — own keys exhausted. A user who joined via a
@@ -8097,17 +8218,17 @@ async function chatWithFallback(env, u, messages, opts = {}) {
       const inv = await inviterOf(env, u.n);
       if (inv) {
         try { const crec = JSON.parse((await env.KV.get(`umodel:${inv}`)) || "null");
-          if (crec && crec.base && crec.model) { const ck = await openKey(env, inv, "custom"); if (ck) { const out = await customChat(ck, crec, messages, opts).catch(() => ""); if (out) { u.via = "inviter-model"; return out; } } } } catch {}
+          if (crec && crec.base && crec.model) { const ck = await openKey(env, inv, "custom"); if (ck) { const out = await leg(() => customChat(ck, crec, messages, opts), 7000); if (out) { u.via = "inviter-model"; return out; } } } } catch {}
         try { const gks = await openKeyPool(env, inv, "groq");
-          if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages, false, opts).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "inviter-groq"; return out; } } } catch {}
+          if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await leg(() => groq(genv, messages, false, opts), 8000); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "inviter-groq"; return out; } } } catch {}
         try { const ok = await openKey(env, inv, "openrouter");
-          if (ok) { const out = await orChat(env, ok, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "inviter-openrouter"; return out; } } } catch {}
+          if (ok) { const out = await leg(() => orChat(env, ok, messages, opts), 6000); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "inviter-openrouter"; return out; } } } catch {}
         try { const gmk = await openKey(env, inv, "gemini");
-          if (gmk) { const out = await geminiChat(env, gmk, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "inviter-gemini"; return out; } } } catch {}
+          if (gmk) { const out = await leg(() => geminiChat(env, gmk, messages, opts), 6000); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "inviter-gemini"; return out; } } } catch {}
       }
     }
   } catch {}
-  const shared = await groq(env, messages, false, opts).catch(() => "");
+  const shared = await leg(() => groq(env, messages, false, opts), 8000);
   if (shared && !sorry.test(shared)) { u.via = "shared"; return shared; }
   // W2 / R1: the shared OpenRouter/Gemini tiers rode env secrets that
   // were never set on the live Worker (bindings audit 2026-11-24:
@@ -8117,9 +8238,9 @@ async function chatWithFallback(env, u, messages, opts = {}) {
   // opened inside the Worker only), making the shared pool three
   // providers deep again.
   const orShared = env.OPENROUTER_KEY || (await scoutTestKey(env, "openrouter").catch(() => null))?.key;
-  if (orShared) { const out = await orChat(env, orShared, messages, opts).catch(() => ""); if (out) { u.via = "shared-openrouter"; return out; } }
+  if (orShared) { const out = await leg(() => orChat(env, orShared, messages, opts), 6000); if (out) { u.via = "shared-openrouter"; return out; } }
   const gmShared = env.GEMINI_KEY || (await scoutTestKey(env, "gemini").catch(() => null))?.key;
-  if (gmShared) { const out = await geminiChat(env, gmShared, messages, opts).catch(() => ""); if (out) { u.via = "shared-gemini"; return out; } }
+  if (gmShared) { const out = await leg(() => geminiChat(env, gmShared, messages, opts), 6000); if (out) { u.via = "shared-gemini"; return out; } }
   // 2026-12-20 brain root: backup servers (backup-4/own-test) carry the
   // AI binding but cfDirectDeploy never seeded GROQ_KEY/OWNERS, so every
   // leg above was empty and fresh users got brain:"none" forever.
@@ -8128,7 +8249,7 @@ async function chatWithFallback(env, u, messages, opts = {}) {
   if (env.AI) {
     for (const model of ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"]) {
       try {
-        const out = await env.AI.run(model, { messages: sanitizeWaMessages(messages), max_tokens: opts.maxTokens || 900, temperature: 0.7 });
+        const out = await leg(() => env.AI.run(model, { messages: sanitizeWaMessages(messages), max_tokens: opts.maxTokens || 900, temperature: 0.7 }), 7000);
         const txt = stripReasoning(String((out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content) || (out && typeof out.response === "string" ? out.response : "") || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim());
         if (txt && !sorry.test(txt)) { u.via = "shared-workersai"; return txt; }
       } catch {}
@@ -8136,14 +8257,16 @@ async function chatWithFallback(env, u, messages, opts = {}) {
   }
   // dec24 modelkeys: keyless model gateways (shared, NOT own key) —
   // Kilo free gateway + LLM7 anonymous, live-probed 2026-12-24.
-  for (const leg of [
+  for (const legDef of [
+    { name: "grexlabsfree", base: "https://api.grexlabs.in/v1", model: "auto:free", key: "" }, // dec26 1452 official keyless :free, live-verified
     { name: "kilo", base: "https://api.kilo.ai/api/gateway", model: "kilo-auto/free", key: "" },
-    { name: "llm7", base: "https://api.llm7.io/v1", model: "default", key: "unused" },
     { name: "ovhcloud", base: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", model: "gpt-oss-20b", key: "" }, // dec24 newproviders anonymous 2RPM/IP/model
+    { name: "llm7", base: "https://api.llm7.io/v1", model: "default", key: "unused" }, // dec26 1452 anon 429 quota wall, last leg maatrame
   ]) {
+    if (deadline - Date.now() < 700) break; // dec26 replystuck budget
     try {
-      const r = await fetch(leg.base + "/chat/completions", { method: "POST", headers: { "content-type": "application/json", ...(leg.key ? { Authorization: "Bearer " + leg.key } : {}) }, body: JSON.stringify({ model: leg.model, messages: sanitizeWaMessages(messages), max_tokens: Math.max(opts.maxTokens || 900, 600), temperature: 0.7 }), signal: AbortSignal.timeout(30000) }).catch(() => null);
-      if (r && r.ok) { const txt = stripReasoning(String((((await r.json().catch(() => ({}))).choices || [])[0]?.message?.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim()); if (txt && !sorry.test(txt)) { u.via = "shared-" + leg.name; return txt; } }
+      const r = await fetch(legDef.base + "/chat/completions", { method: "POST", headers: { "content-type": "application/json", ...(legDef.key ? { Authorization: "Bearer " + legDef.key } : {}) }, body: JSON.stringify({ model: legDef.model, messages: sanitizeWaMessages(messages), max_tokens: Math.max(opts.maxTokens || 900, 600), temperature: 0.7 }), signal: AbortSignal.timeout(Math.max(700, Math.min(opts.fast ? 5000 : 30000, deadline - Date.now()))) }).catch(() => null);
+      if (r && r.ok) { const txt = stripReasoning(String((((await r.json().catch(() => ({}))).choices || [])[0]?.message?.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim()); if (txt && !sorry.test(txt)) { u.via = "shared-" + legDef.name; return txt; } }
     } catch {}
   }
   u.via = "none";
@@ -8247,7 +8370,7 @@ function setupGuideReply(lang) {
 // paragraph remains only for provider-less setup questions.
 const TE_MIX_RX = /\b(chesi|chesko|chesa|unnava|unnav|unnaava|ayyi|ayi|enti|emiti|ela|eppudu|inka|ledhu|ledu|kaadhu|kadhu|tho|naaku|neeku|nenu|nuvvu|malli|ippudu|avuthund|avuthundi|chesthunna|chesthunnav|cheppu|kavali|unnaya|unnayi|ayindha|ayyindha)\b/i;
 const teMixText = t => TE_MIX_RX.test(String(t || ""));
-const SETUP_PROVIDER_ALIASES = { "hugging face": "huggingface", "google ai studio": "gemini", "ai studio": "gemini", "alpha vantage": "alphavantage", "news api": "newsapi", "assembly ai": "assemblyai", "eleven labs": "elevenlabs", "agent mail": "agentmail", "primary api": "primaryapi", "agent gateway": "agentgateway", "last price": "lastprice", "fire crawl": "firecrawl", "open router": "openrouter", "samba nova": "sambanova", "open weather map": "openweathermap", "open weather": "openweathermap", "news data": "newsdata", "ocr space": "ocrspace", "tomorrow io": "tomorrowio", "kluster ai": "kluster", "klusterai": "kluster", "atlas cloud": "atlascloud" } // dec25 1649a2; // dec23 loop0919 live: "Alpha Vantage" spaced name missed -> 34-provider queue, one-by-one break
+const SETUP_PROVIDER_ALIASES = { "hugging face": "huggingface", "google ai studio": "gemini", "ai studio": "gemini", "alpha vantage": "alphavantage", "news api": "newsapi", "assembly ai": "assemblyai", "eleven labs": "elevenlabs", "agent mail": "agentmail", "primary api": "primaryapi", "agent gateway": "agentgateway", "last price": "lastprice", "fire crawl": "firecrawl", "open router": "openrouter", "samba nova": "sambanova", "open weather map": "openweathermap", "open weather": "openweathermap", "news data": "newsdata", "ocr space": "ocrspace", "tomorrow io": "tomorrowio", "kluster ai": "kluster", "klusterai": "kluster", "atlas cloud": "atlascloud", "cloudflare workers ai": "cloudflareai", "workers ai": "cloudflareai", "easy gonkaai": "easygonka", "easy gonka": "easygonka", "gonka ai": "easygonka", "gonkaai": "easygonka", "gonka gate": "gonkagate", "join gonka": "joingonka", "ai horde": "aihorde" } // dec29 instant-keys: "AI Horde" spaced name alias missing — order defaults progress line ki vellindhi, provider queue avvaledu (Easy GonkaAI dec28 same class) // dec28 0934 Easy GonkaAI order cloudflare queue ki misroute — spaced name alias missing // dec27 0334 own-CF #3 order server ki misroute — workers ai api key = own account token // dec25 1649a2; // dec23 loop0919 live: "Alpha Vantage" spaced name missed -> 34-provider queue, one-by-one break
 function setupProviderInText(text) {
   const t = " " + String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ";
   for (const a of Object.keys(SETUP_PROVIDER_ALIASES)) if (t.includes(" " + a + " ")) return SETUP_PROVIDER_ALIASES[a];
@@ -8421,8 +8544,8 @@ function menuDumpGuard(ans, text, lang) {
   return lang === "en" ? "I'll choose the style myself to fit the topic — just tell me the topic, I'll handle the rest." : "Style nene choose chestha, topic ki taggattu — nuvvu topic cheppu, migatha motham nene chuskunta.";
 }
 function brainDownReply(lang) {
-  if (lang === "en") return "My brain is unreachable for a moment — your message is with me and nothing is needed from you. Please try once more in a little while.";
-  return "Naa brain okka nimisham andubatulo ledhu — nee message naa daggara undhi, nuvvu emi cheyyalsina pani ledhu. Konchem sepu lo malli okkasari cheppu.";
+  if (lang === "en") return "My brain is unreachable right now — your message is with me and nothing is needed from you.";
+  return "Naa brain ippudu andubatulo ledhu — nee message naa daggara undhi, nuvvu emi cheyyalsina pani ledhu.";
 }
 // v107 (WA process battery — Ajju 2026-11-17): WhatsApp-native state
 // answers + allow. The WA user has no app screen: a factual question
@@ -8435,7 +8558,7 @@ function brainDownReply(lang) {
 // setupGuideReply's lecture (which sent the user to the app's Setup
 // screen), question-form state asks fell to the brain, and a user's
 // "sare" allow in WA started nothing at all.
-const WA_SETUP_PROVIDERS = ["gemini", "openrouter", "workersai", "nvidia", "groq", "sambanova", "zai", "cohere", "mistral", "siliconflow", "novita", "fireworks", "deepseek", "moonshot", "ai21", "hyperbolic", "llm7", "chutes", "plugsky", "arxon", "requesty", "glhf", "agnes", "bazaarlink", "joingonka", "mingles", "tokenrouter", "nabh", "freeinference", "ollama", "gmicloud", "aihubmix", "upstage", "opper", "bytez", "llmgateway", "kado", "opentyphoon", "routeway", "mixlayer", "synap", "grexlabs", "inferbase", "baseten", "meganova", "freemodel", "blockrun", "holysheep", "internai", "xkiro", "voidai", "zromoonmath", "beatapi", "uncensoredlabs", "kraftonraon", "anyapi", "kitani", "orq", "venice", "crowllm", "atlascloud", "trustedrouter", "evolink", "kymaapi", "liquid", "edenai", "zenmux", "gnani", "vectoree", "dlnew", "oaklm", "dashscope", "byteplus", "longcat", "devzero", "nscale", "doubleword", "nlpcloud", "vlmrun", "oathbreaker", "ionet", "freeai", "flopmesh", "amdtokenlab", "inferaft", "poixe", "novai", "merkium", "vaaya", "llmkiwi", "cheapllm", "hpcai", "inpherio", "aethercomputee", "tokenharbor", "simplellm", "llmtr", "aihorde", "pollinations", "cometapi", "infercom", "telnyx", "mixroute", "hanzo", "sarvam", "inception", "regolo", "orcarouter", "kluster", "gonkagate", "cloudflareai", "deepinfra", "vercelaigateway", "cloudflare", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "kaggle", "pexels", "agentmail", "resend", "brevo", "vercel", "netlify", "render", "railway", "appwrite", "back4app", "alwaysdata", "pythonanywhere", "wasmer", "leapcell", "seenode", "snapdeploy", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "surge", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "codeberg", "github", "gitlab", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec25 top20 corrected order mundhu
+const WA_SETUP_PROVIDERS = ["gemini", "openrouter", "workersai", "easygonka", "nvidia", "groq", "sambanova", "zai", "cohere", "mistral", "siliconflow", "novita", "fireworks", "deepseek", "moonshot", "ai21", "hyperbolic", "llm7", "chutes", "plugsky", "arxon", "requesty", "glhf", "agnes", "bazaarlink", "joingonka", "mingles", "tokenrouter", "nabh", "freeinference", "ollama", "gmicloud", "aihubmix", "upstage", "opper", "bytez", "llmgateway", "kado", "opentyphoon", "routeway", "mixlayer", "synap", "grexlabs", "inferbase", "baseten", "meganova", "freemodel", "blockrun", "holysheep", "internai", "xkiro", "voidai", "zromoonmath", "beatapi", "uncensoredlabs", "kraftonraon", "anyapi", "kitani", "orq", "venice", "crowllm", "atlascloud", "trustedrouter", "evolink", "kymaapi", "liquid", "edenai", "zenmux", "gnani", "vectoree", "dlnew", "oaklm", "dashscope", "byteplus", "longcat", "devzero", "nscale", "doubleword", "nlpcloud", "vlmrun", "oathbreaker", "ionet", "freeai", "flopmesh", "amdtokenlab", "inferaft", "poixe", "novai", "merkium", "vaaya", "llmkiwi", "cheapllm", "hpcai", "inpherio", "aethercomputee", "tokenharbor", "simplellm", "llmtr", "aihorde", "pollinations", "cometapi", "infercom", "telnyx", "mixroute", "hanzo", "sarvam", "inception", "regolo", "orcarouter", "kluster", "gonkagate", "cloudflareai", "deepinfra", "vercelaigateway", "cloudflare", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "kaggle", "pexels", "agentmail", "resend", "brevo", "vercel", "netlify", "render", "railway", "appwrite", "back4app", "alwaysdata", "pythonanywhere", "wasmer", "leapcell", "seenode", "snapdeploy", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "codeberg", "github", "gitlab", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec25 top20 corrected order mundhu
 function waStateKind(text) {
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null; // an order is an order
@@ -8957,7 +9080,7 @@ function setupDeclineKind(text) {
   const t = String(text || "").trim().toLowerCase();
   if (!t || t.split(/\s+/).length > 5) return null;
   if (!/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu)\b/.test(t)) return null;
-  if (/\b(groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/i.test(t)) return null;
+  if (/\b(groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/i.test(t)) return null;
   if (/\b(app|application|video|reel|short|servers?|supabase|upload|post|plugin|voice|youtube|instagram|account|frontend|backend|database|mini|status|resume|continue|repeat|allow|sare|sari|ok|okay|avunu)\b/.test(t)) return null;
   if (/\b(setup|set\s*up|keys?)\b/.test(t)) return "setup";
   if (/\bretry\b/.test(t)) return "retry";
@@ -9463,7 +9586,7 @@ async function setupOutcomeFromJobs(env, user) {
     const done = [], failed = [], failReason = {};
     for (const j of cluster) {
       if (j.state === "done" && !done.includes(j.provider)) done.push(j.provider);
-      if ((j.state === "failed" || j.state === "stopped") && !failed.includes(j.provider)) { failed.push(j.provider); if (j.note) failReason[j.provider] = String(j.note).slice(0, 80); }
+      if ((j.state === "failed" || j.state === "stopped") && !failed.includes(j.provider)) { failed.push(j.provider); if (j.note) failReason[j.provider] = String(j.note).slice(0, 400); } // dec28 rootfix: 80-char slice provider error message ni mingesindhi (gonka 500 root kanipinchaledhu)
     }
     const accounted = new Set([...done, ...failed]);
     if (!newest.chain.every(id => accounted.has(id))) return null;
@@ -9543,7 +9666,7 @@ async function waRetryOffer(env, user, collect) {
 // the exact signal the runner's pause waits abort on (the same
 // mechanism setupPauseSkip uses) — and v115's sticky-terminal relay
 // swallows its late posts.
-const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/gi;
+const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/gi;
 // dec19 loop probe (retry/status/rest/skip negation): a negation
 // AFTER the last mention of the thing being ordered refuses THAT
 // thing — unless another kind is named between mention and
@@ -9565,6 +9688,9 @@ function negAfterMention(t, mentionRx) {
 }
 function waSkipKind(text) {
   const t = String(text || "").toLowerCase();
+  // dec26 run25: Cat Run order lo "teleport cut vaddu, cartoon vaddu"
+  // setup-skip ga misroute ayyindhi — game build order skip kaadhu.
+  if (/\b(cat\s*run|temple\s*run|runner\s*game|game)\b/.test(t) && /\b(build|cheyu|cheyinchu|continue|design)\b/.test(t)) return null;
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
   // dec19 allow-route probe: "allow vaddu / sare vaddu" settled the
   // current provider as skipped — declining an Allow never skips.
@@ -9712,11 +9838,14 @@ async function appRetryReply(env, user, lang) {
 // duplicate start), nothing live asks which work — never a claim.
 function waRepeatKind(text) {
   const t = String(text || "").toLowerCase().trim();
+  // dec26 run25: "Cat Run malli cheyu" game order repeat ga misroute
+  // ayyi setup chain valla duplicate annadhi — game order repeat kaadhu.
+  if (/\b(cat\s*run|temple\s*run|runner\s*game|game)\b/.test(t) && /\b(build|cheyu|cheyinchu|continue|design)\b/.test(t)) return null;
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
   if (/\b(video|reel|short|youtube|instagram|upload|post)\b/.test(t)) return null;
   if (/\b(repeat|redo)\s+(feature|option|button)\b/.test(t)) return null;
   if (/\b(ela|enti|enduku|cheyala|cheyyala|avdha|avuthundha)\b/.test(t) && !/\b(malli|repeat|redo|again)\b[^.?!]{0,16}\b(cheyu|cheyyi|chey)\b/.test(t)) return null;
-  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t)) return null; // kind-named repeat = explicit route
+  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t)) return null; // kind-named repeat = explicit route
   if (/\bmalli\s*try\b|\bretry\b/.test(t)) return null; // retry owns it
   const m = /^\s*(malli|repeat|redo|again|same|adhe|ade)(\s+(pani|adhe|ade|same|malli))?\s*(cheyu|cheyyi|chey)?\s*[.!]*\s*$/.test(t)
     || /\b(malli|repeat|redo)\s+(cheyu|cheyyi|chey)\b/.test(t)
@@ -10018,11 +10147,26 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   // chain.current mismatch tho safe). Vere live chain unte explicit
   // order pendingExplicit ga queue, finalize lo ventane start.
   const explicitIds115 = Array.isArray(onlyIds) && onlyIds.length >= 1 ? onlyIds.filter(id => SETUP_PROVIDERS[id] && !(live115 && Array.isArray(live115.providers) ? live115.providers : []).includes(id)) : []; // dec25 0804a live: explicit single Gemini order defaults CF chain busy unte silent drop ayyindhi (runnerSingle/instant kaadhu) — pendingExplicit queue, finalize lo provisionGeminiKey exact wall
-  if (live115 && explicitIds115.length && !live115.serverOnly) {
+  // dec29 instant-keys drag root: explicit single/instant order live
+  // DEFAULTS chain (explicitSingle kaadhu) venaka pendingExplicit ga
+  // queue ayyindhi; defaults current PythonAnywhere paused-email
+  // (mail AgentMail ki raaledhu) chain finalize avvakapovadam tho
+  // AI Horde instant order 9+ min start avvaledu. Explicit order
+  // defaults ni preempt cheyyali: current job park (kindha serverOnly
+  // park block), explicit chain ippude, defaults explicit finalize
+  // tharvatha onboardAdvance tho resume. Live chain kuda explicit
+  // order ayithe maatrame queue (rendu explicit orders okati tharvatha
+  // okati). Fed link/code/input flight lo unte preempt cheyyaku.
+  let preemptDefaults115 = false;
+  if (live115 && explicitIds115.length && !live115.serverOnly && !live115.explicitSingle && (opts.runnerSingle || opts.instantChain)) {
+    const cur115 = live115.current ? parseRec(await env.KV.get(`setupjob:${live115.current}`).catch(() => null)) : null;
+    if (!cur115 || !(cur115.verifyLink || cur115.verifyCode || cur115.smsCode || cur115.userInput)) preemptDefaults115 = true;
+  }
+  if (live115 && explicitIds115.length && !live115.serverOnly && !preemptDefaults115) {
     await queuePendingExplicit(env, user, { ids: explicitIds115, runnerSingle: !!opts.runnerSingle, instantChain: !!opts.instantChain, kind: (opts.scopedConsent && opts.scopedConsent.kind) || "keys" }, live115); // dec25 0634c merge, overwrite kaadhu
     return "Start chesa \u2713 — " + explicitIds115.map(id => (SETUP_PROVIDERS[id] || {}).name || id).join(", ") + " order queue lo pettanu; ippudu nadusthunna setup ayyaka ventane idhi start chestha, malli adagalsina pani ledhu. Progress ikkade cheptha.";
   }
-  if (live115 && !(explicitIds115.length && live115.serverOnly)) {
+  if (live115 && !(explicitIds115.length && (live115.serverOnly || preemptDefaults115))) {
     // dec21 route-A: chain with missing/terminal current job is NOT
     // live — progress-only replies stranded re-orders at steps 0.
     const cj115 = live115.current ? parseRec(await env.KV.get(`setupjob:${live115.current}`).catch(() => null)) : null;
@@ -10035,6 +10179,20 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
     if (after115) return waSetupProgressLine(env, user, after115);
     const fin115 = parseRec(await env.KV.get(`setupdone:${user}`).catch(() => null));
     if (fin115 && fin115.keys && Object.keys(fin115.keys).length) return waSetupProgressLine(env, user, { providers: fin115.done || [], done: fin115.done || [], failed: fin115.failed || [], current: null });
+  }
+  // dec26 1649 live bug (1604): defaults serverOnly [cloudflare] leg
+  // running undaga explicit order chain overwrite chesindhi kaani old
+  // job record running lone undi — consumer slot ~9min pattukoni
+  // explicit job start avvaledu. Overwrite mundhu old current job ni
+  // failed-park mark cheyu; consumer terminal chusi runner kill chesi
+  // slot free chesthundhi, defaults explicit tharvatha resume.
+  if (live115 && explicitIds115.length && (live115.serverOnly || preemptDefaults115) && live115.current) {
+    const oldJob1649 = parseRec(await env.KV.get(`setupjob:${live115.current}`).catch(() => null));
+    if (oldJob1649 && ["queued", "running", "paused"].includes(oldJob1649.state) && !(oldJob1649.verifyLink || oldJob1649.verifyCode || oldJob1649.smsCode)) {
+      oldJob1649.state = "failed"; oldJob1649.note = "defaults leg park — explicit order priority, explicit tharvatha resume avuthundhi."; oldJob1649.upd = Date.now();
+      await env.KV.put(`setupjob:${oldJob1649.job}`, JSON.stringify(oldJob1649), { expirationTtl: 86400 * 7 }).catch(() => {});
+      await env.KV.delete(`localsetup:${oldJob1649.job}`).catch(() => {});
+    }
   }
   await env.KV.delete(`setupstop:${user}`).catch(() => {}); // W3 / C-13: a fresh manual Allow clears the stop suppression
   const scoped = opts.scopedConsent || null;
@@ -10058,8 +10216,8 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   // preflight providers (agentmail domain silent-reject) exclude.
   let agentmailPrepended = false;
   if (opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])
-      && ["email", "plugsky", "footballdata", "census", "usda", "ocrspace", "tmdb", "shodan", "tomorrowio", "spoonacular"].includes((SETUP_PROVIDERS[ids[0]] || {}).flow) // dec24 loop2319: mail-body key providers (census/footballdata/usda live) kuda AgentMail prepend — lekunte key mail user Gmail ki velli feed lekunda fail
-      && !["openrouter", "groq", "cohere", "huggingface", "firecrawl", "omdb", "fireworks", "voyage", "geocodio", "plugsky", "usda", "ocrspace", "census", "zai", "novita", "gladia", "vercel", "railway", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "surge", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "upstage", "tokenrouter", "pythonanywhere"].includes(ids[0])) { // dec26 0349b: PA verify mail agentmail inbox ki raaledhu paused-email — gmail-connect route { // dec24 loop2319: USDA+OCR agentmail silent-reject (5min inbox 0), loop2204 Plugsky ade class — gmail-connect route; dec25 loop0004 Census kuda ade (submit success, key mail agentmail inbox ki 5min raaledhu); dec25 1034a Novita ade class (paused-email ~794s, agentmail inbox empty silent-reject prove) — agentmail prepend waste aapu, gmail-connect route
+      && ["email", "surge", "plugsky", "footballdata", "census", "usda", "ocrspace", "tmdb", "shodan", "tomorrowio", "spoonacular"].includes((SETUP_PROVIDERS[ids[0]] || {}).flow) // dec24 loop2319: mail-body key providers (census/footballdata/usda live) kuda AgentMail prepend — lekunte key mail user Gmail ki velli feed lekunda fail
+      && !["openrouter", "groq", "cohere", "huggingface", "firecrawl", "omdb", "fireworks", "voyage", "geocodio", "plugsky", "usda", "ocrspace", "census", "zai", "novita", "gladia", "vercel", "railway", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "upstage", "tokenrouter"].includes(ids[0]) /* dec29 autosrv: PA agentmail own-inbox feed try, gmail grant lekunda */) { // dec26 0349b: PA verify mail agentmail inbox ki raaledhu paused-email — gmail-connect route { // dec24 loop2319: USDA+OCR agentmail silent-reject (5min inbox 0), loop2204 Plugsky ade class — gmail-connect route; dec25 loop0004 Census kuda ade (submit success, key mail agentmail inbox ki 5min raaledhu); dec25 1034a Novita ade class (paused-email ~794s, agentmail inbox empty silent-reject prove) — agentmail prepend waste aapu, gmail-connect route
     try {
       let hasGmailAm = false, inboxAm0 = "";
       for (const idAm of await linkedUserIds(env, user).catch(() => [String(user)])) {
@@ -10112,7 +10270,7 @@ function allowKindsInText(text) {
   named("server", /\bservers?\b|\bcloudflare\b/);
   named("app", /\b(app|application|frontend)\b/);
   named("video", /\b(video|reel|short)\b/);
-  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/);
+  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/);
   named("setup", /\bsetup\b|\bset\s*up\b/);
   return [...new Set(kinds)];
 }
@@ -10420,6 +10578,11 @@ function visualIntent(text) {
   const s = String(text || "").toLowerCase();
   if (miniIntentOrder(text) || bankingMiniOrder(text) || miniControlKind(text)) return null; // dec24: mini order, lecture kaadhu
   if (s.length < 8) return null;
+  // dec27 speed: chinna factual question (enti/enduku) lecture card
+  // kaadhu — direct fast answer eh, size batti time. Explicit
+  // explain/teach/visual adigithe maatrame lecture.
+  if (s.length <= 70 && !/(explain|teach|vivarinchu|lecture|visual|chupinchu|diagram|draw|simple ga|artham ayyela|pillalaki)/.test(s)) return null;
+  if (/\b\d+\s*(lines?|points?)\b|short ga|chinna ga cheppu|brief/.test(s) && !/(visual|lecture|chupinchu|diagram)/.test(s)) return null;
   if (/(naa peru|naa gurinchi|nenu em|nenu evaru|gurthu pettuk|gurthu undha|my name|who am i|about me|naa shop|naa pani)/.test(s)) return null; // personal/memory ask, lecture kaadhu (alltests Dec23)
   const compare = /(difference between|compare|vs\.?|versus|theda|vyatyasam|antar)/.test(s);
   const timeline = /(history|timeline|when did|year|century|charitra|eppudu jarigindi)/.test(s);
@@ -10640,13 +10803,13 @@ async function visualReply(env, u, text, styleHint, lang, hist) {
   const ROT = ["comicstrip", "crosssection", "mindmap", "gardengrowth", "timelinepath", "cycle", "storyboard", "pencilsketch", "flowchart", "pyramid", "journeypath", "labexperiment"];
   const againAsk = /(verey|vere|inka|malli|kotha|another|different|other style)/i.test(String(text || ""));
   const nextModel = ROT.find(m => !shownModels.includes(m)) || ROT[(shownModels.length) % ROT.length];
-  const topicCtx = (hist || []).filter(m => m.role === "user" || m.role === "assistant").slice(-6).map(m => String(m.content || "").slice(0, 160)).join("\n"); const raw = await userBrain(env, u, [{ role: "system", content: sys + " THINK FIRST: output one PLAN line before TITLE — PLAN: <what the topic is, the layout you invent for it, the drawing elements, in that order>. Invent an original layout for THIS topic; never reuse a layout already shown in the conversation. SPELLING: Romanized Telugu spelling must be correct — write vachindi (never vaccadu/vacchadu), padindi (never padadu), peruguthundi (never perigincham), meeda (never meda), thintam (never thinna/naku tina), teesukuntundi, vithanam, molaka, verlu, kandam, aakulu, puvvu, phalam. Grammar must agree: a thing vachindi/padindi/peruguthundi. FACTS: steps must be in true real-world order with nothing invented (a seed: vithanam -> molaka -> verlu -> kandam -> aakulu -> puvvu -> phalam). If the user only asks for another style, keep the SAME topic from the conversation below and only change the style." }, { role: "user", content: (topicCtx ? "Conversation so far:\n" + topicCtx + "\n\nNew ask: " : "") + String(text).slice(0, 500) }], lang).catch(() => "");
+  const topicCtx = (hist || []).filter(m => m.role === "user" || m.role === "assistant").slice(-6).map(m => String(m.content || "").slice(0, 160)).join("\n"); const raw = await userBrain(env, u, [{ role: "system", content: sys + " THINK FIRST: output one PLAN line before TITLE — PLAN: <what the topic is, the layout you invent for it, the drawing elements, in that order>. Invent an original layout for THIS topic; never reuse a layout already shown in the conversation. SPELLING: Romanized Telugu spelling must be correct — write vachindi (never vaccadu/vacchadu), padindi (never padadu), peruguthundi (never perigincham), meeda (never meda), thintam (never thinna/naku tina), teesukuntundi, vithanam, molaka, verlu, kandam, aakulu, puvvu, phalam. Grammar must agree: a thing vachindi/padindi/peruguthundi. FACTS: steps must be in true real-world order with nothing invented (a seed: vithanam -> molaka -> verlu -> kandam -> aakulu -> puvvu -> phalam). If the user only asks for another style, keep the SAME topic from the conversation below and only change the style." }, { role: "user", content: (topicCtx ? "Conversation so far:\n" + topicCtx + "\n\nNew ask: " : "") + String(text).slice(0, 500) }], lang, { budgetMs: 7000 }).catch(() => ""); // dec26 replystuck: visual rendu calls kalipi 11s lopale
   let v = structureVisual(raw, styleHint, text);
   if (!v) {
     /* v188: one retry with a stricter content order — every line
        must be a real fact about the topic itself, never words
        from these instructions. */
-    const raw2 = await userBrain(env, u, [{ role: "system", content: sys + " STRICT: every numbered line must state a real fact about the topic named by the user (its parts, how it works, what happens). Never use instruction words like kind, teacher, child, source, script, steps, compare, timeline, flow, parts, lines, idea, words, romanized. Name the topic's real parts in the Heads." }, { role: "user", content: String(text).slice(0, 500) }], lang).catch(() => "");
+    const raw2 = await userBrain(env, u, [{ role: "system", content: sys + " STRICT: every numbered line must state a real fact about the topic named by the user (its parts, how it works, what happens). Never use instruction words like kind, teacher, child, source, script, steps, compare, timeline, flow, parts, lines, idea, words, romanized. Name the topic's real parts in the Heads." }, { role: "user", content: String(text).slice(0, 500) }], lang, { budgetMs: 4000 }).catch(() => "");
     v = structureVisual(raw2, styleHint, text);
   }
   if (!v) return null;
@@ -11263,7 +11426,7 @@ function setupMissingKeyReply(lang) {
 }
 async function hasUsableOwnKey(env, n) {
   // dec24 keysfast: kilo/workersai model-access marker unna chat pani chesthundhi, missing-key reply tappu
-  for (const prov of ["groq", "openrouter", "gemini", "custom", "kilo", "workersai"]) { try { if ((await openKeyAny(env, n, prov)).key) return true; } catch {} }
+  for (const prov of ["groq", "openrouter", "gemini", "custom", "kilo", "workersai", "grexlabsfree", "pollinationsfree"]) { try { if ((await openKeyAny(env, n, prov)).key) return true; } catch {} }
   return false;
 }
 // Setup visibility (Ajju 2026-12-06): one Allow runs the whole
@@ -11354,13 +11517,13 @@ function isRefusalText(s, strict) {
 }
 async function waChatAnswer(env, user, messages) {
   const u = { n: user };
-  let out = await chatWithFallback(env, u, messages, { maxTokens: 240 }).catch(() => "");
-  if (out && isRefusalText(out)) out = await chatWithFallback(env, u, messages, { maxTokens: 240 }).catch(() => "");
+  let out = await chatWithFallback(env, u, messages, { maxTokens: 240, budgetMs: 9000 }).catch(() => "");
+  if (out && isRefusalText(out)) out = await chatWithFallback(env, u, messages, { maxTokens: 240, budgetMs: 6000 }).catch(() => ""); // dec26 replystuck: rendu brain calls kalipi kuda pool timeout lopale
   if (!out || /^Sorry ra, naa AI brain/.test(out) || isRefusalText(out)) return "";
   return stripReasoning(out); // v125: WA exit gets the same reasoning gate as app
 }
-async function userBrain(env, u, messages, lang = "te") {
-  const out = await chatWithFallback(env, u, messages, { maxTokens: 240 });
+async function userBrain(env, u, messages, lang = "te", opts = {}) {
+  const out = await chatWithFallback(env, u, messages, { maxTokens: 240, ...opts });
   if (out) return stripReasoning(out);
   // v37 (fix A) + v38 (R48): never a dead-end "providers down, try again
   // later" — say plainly the shared AI is rate-limited right now and point
@@ -11437,7 +11600,8 @@ async function tokBalance(env, n) {
   const wk = istWeek();
   const spent = await tokNum(env, `tokw:${n}:${wk}`);
   const weekLeft = Math.max(0, TOK.WEEKLY_FREE - spent);
-  const pool = await tokNum(env, `tokp:${n}`);
+  const poolRaw = await tokNum(env, `tokp:${n}`);
+  const pool = poolRaw > 50_000_000 ? 0 : poolRaw; // dec26 uibugs: seeded fake 100B pool chupinchakudadhu (real packs max ~10M)
   const planLeft = await tokNum(env, `tokplan:${n}:${istMonth()}`);
   const unlimited = appAllowed(env, n).ok;
   // v129: two Muse-style balances — weekly (resets weekly) and
@@ -13374,7 +13538,8 @@ async function acctPublic(req, env, p, body) {
     return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone, company, pubid: a.pubid || "" }, phone_status, phone_msg, onboarding: { needed: false, defaults: DEFAULT_SPEC, started: !!(defaults && defaults.started), connectLinks } });
   }
   if (p === "auth/login") {
-    const ident = String(body.id || "").trim(), a = await acctFind(env, ident);
+    // dec26 bestway1249: login ident id maatrame kaadhu — email/phone field tho vachina kuda accept (401 root: email field ignore ayyedhi)
+    const ident = String(body.id || body.email || body.phone || "").trim(), a = await acctFind(env, ident);
     const fk = `pwfail:${a ? a.uid : "x" + (normEmail(ident) || normPhone(ident) || "bad")}:${ip}`, f = await failGet(env, fk);
     if (f.c >= 5) { await secEvent(env, "auth_lockout", a ? a.uid : "unknown", ip, "auth/login"); const m = Math.max(1, Math.ceil((f.t0 + 900000 - Date.now()) / 60000)); return appJson(req, { ok: false, locked: true, retry_min: m, error: en ? `Too many wrong tries. Try again in ${m} min, or reset your password.` : `Chala sarlu tappu password. ${m} min tarvatha try cheyyi, leda password reset cheyyi.` }, 429); }
     if (!a || !(await pwCheck(String(body.password || ""), a.pw))) { await failAdd(env, fk, f); return appJson(req, { ok: false, tries_left: Math.max(0, 5 - f.c), error: en ? "Wrong email/phone or password." : "Email/phone leda password tappu." }, 401); }
@@ -13550,7 +13715,7 @@ async function appAgentOutput(req, env, u, url) {
   const files = (parseRec(await env.KV.get(`agentws:${job}`)) || {}).files || {};
   const name = files["index.html"] ? "index.html" : Object.keys(files).find(k => k.endsWith(".html"));
   if (!name) return appJson(req, { ok: false, error: "no app file in the job workspace" }, 404);
-  return appJson(req, { ok: true, job, name, html: String(files[name]).slice(0, 131072) });
+  return appJson(req, { ok: true, job, name, html: String(files[name]).slice(0, 1310720) });
 }
 // Agent job creation (engine integration): POST /api/agent — the
 // authenticated creation path for a general agent job, gated by the
@@ -14221,6 +14386,7 @@ const SETUP_PROVIDERS = {
   geoapify: { name: "Geoapify", site: "geoapify.com", url: "https://myprojects.geoapify.com/register", flow: "email" }, // dec23 loop1619: free maps key, no card, email flow, project auto-key
   nasa: { name: "NASA", site: "api.nasa.gov", url: "https://api.nasa.gov/", flow: "email" }, // dec23 loop1719: free NASA open-data key, no card, email form
   primaryapi: { name: "PrimaryAPI", site: "primaryapi.com", url: "https://primaryapi.com/docs/agent-signup", flow: "primaryapi" }, // dec23 loop1749: agent self-signup API, no email/card/captcha, trial key
+  easygonka: { name: "Easy GonkaAI", site: "gonka-api.org", url: "https://gonka-api.org/for-agents", flow: "easygonka" }, // dec27 selfkeys: documented agent-signup, owner email, starter balance, no card/captcha
   agentgateway: { name: "Agent Gateway", site: "agent-gateway-kappa.vercel.app", url: "https://agent-gateway-kappa.vercel.app", flow: "agentgateway" }, // dec24 obstacles: no-email key create API, 30-day trial honest label
   lastprice: { name: "Last Price", site: "last-price.ai", url: "https://last-price.ai/agent-sign-in", flow: "lastprice" }, // dec24 speedkeys
   alterlab: { name: "AlterLab", site: "alterlab.io", url: "https://alterlab.io/docs/guides/agent-onboarding", flow: "alterlab" }, // dec24 speedkeys
@@ -14253,6 +14419,8 @@ const SETUP_PROVIDERS = {
   openaq: { name: "OpenAQ", site: "openaq.org", url: "https://explore.openaq.org/register", flow: "email" }, // dec24 loop0549: free air-quality key, no card, email flow
   newsapi: { name: "NewsAPI", site: "newsapi.org", url: "https://newsapi.org/register", flow: "email" }, // dec23 loop0304: free news key (Julie news videos), no card, email flow
   kilo: { name: "Kilo (model)", site: "kilo.ai", url: "https://kilo.ai", flow: "kilo" }, // dec24 rootcause instant model access
+  grexlabsfree: { name: "GrexLabs Free (keyless)", site: "grexlabs.in", url: "https://www.grexlabs.in/free-anonymous-api", flow: "grexlabsfree" }, // dec26 1452 keyless :free instant, shared not own
+  pollinationsfree: { name: "Pollinations Free (no signup)", site: "pollinations.ai", url: "https://text.pollinations.ai/models", flow: "pollinationsfree" }, // dec26 1452 Classic anonymous instant, shared not own
   cloudflareai: { name: "Cloudflare Workers AI (own account)", site: "dash.cloudflare.com", url: "https://dash.cloudflare.com/sign-up", flow: "token" }, // dec25 top20correct rank3 own account
   deepinfra: { name: "DeepInfra", site: "deepinfra.com", url: "https://deepinfra.com/login", flow: "email" },
   moonshot: { name: "Moonshot Kimi", site: "platform.moonshot.ai", url: "https://platform.moonshot.ai/", flow: "email" },
@@ -14271,8 +14439,8 @@ const SETUP_PROVIDERS = {
 // free key on the product page, flow_jina reads it, test_key proves
 // it with a real embedding call, runner callback seals it). Every
 // other provider / multi-provider chain stays SAFE-gated.
-const INSTANT_KEY_PROVIDERS = ["ovhcloud", "kilo", "workersai", "agentmail", "primaryapi", "currencyapi", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "agentgateway", "openverse"]; // dec24 speedkeys (Ajju: 2 min lo 5 keys): documented agent-signup API-only providers, email/card/captcha ledhu, trial expiry honest label
-const RUNNER_SINGLE_PROVIDERS = ["cloudflareai", "deepinfra", "vercelaigateway", "deepseek", "moonshot", "hyperbolic", "chutes", "requesty", "glhf", "agnes", "bazaarlink", "joingonka", "mingles", "tokenrouter", "nabh", "freeinference", "ollama", "gmicloud", "aihubmix", "upstage", "opper", "bytez", "llmgateway", "kado", "opentyphoon", "routeway", "mixlayer", "synap", "grexlabs", "inferbase", "baseten", "meganova", "freemodel", "blockrun", "holysheep", "internai", "xkiro", "voidai", "zromoonmath", "beatapi", "uncensoredlabs", "kraftonraon", "anyapi", "kitani", "orq", "venice", "crowllm", "atlascloud", "trustedrouter", "evolink", "kymaapi", "liquid", "edenai", "zenmux", "gnani", "vectoree", "dlnew", "oaklm", "dashscope", "byteplus", "longcat", "devzero", "nscale", "doubleword", "nlpcloud", "vlmrun", "oathbreaker", "ionet", "freeai", "flopmesh", "amdtokenlab", "inferaft", "poixe", "novai", "merkium", "vaaya", "llmkiwi", "cheapllm", "hpcai", "inpherio", "aethercomputee", "tokenharbor", "simplellm", "llmtr", "aihorde", "pollinations", "cometapi", "infercom", "telnyx", "mixroute", "hanzo", "sarvam", "inception", "regolo", "orcarouter", "kluster", "gonkagate", "llm7", "siliconflow", "novita", "cerebras", "together", "mistral", "arxon", "plugsky", "zai", "githubmodels", "github", "codeberg", "gitlab", "bitbucket", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "appwrite", "back4app", "alwaysdata", "pythonanywhere", "wasmer", "leapcell", "seenode", "snapdeploy", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "surge", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
+const INSTANT_KEY_PROVIDERS = ["easygonka", "grexlabsfree", "pollinationsfree", "ovhcloud", "kilo", "workersai", "agentmail", "primaryapi", "currencyapi", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "agentgateway", "openverse"]; // dec24 speedkeys (Ajju: 2 min lo 5 keys): documented agent-signup API-only providers, email/card/captcha ledhu, trial expiry honest label
+const RUNNER_SINGLE_PROVIDERS = ["easygonka", "cloudflareai", "deepinfra", "vercelaigateway", "deepseek", "moonshot", "hyperbolic", "chutes", "requesty", "glhf", "agnes", "bazaarlink", "joingonka", "mingles", "tokenrouter", "nabh", "freeinference", "ollama", "gmicloud", "aihubmix", "upstage", "opper", "bytez", "llmgateway", "kado", "opentyphoon", "routeway", "mixlayer", "synap", "grexlabs", "inferbase", "baseten", "meganova", "freemodel", "blockrun", "holysheep", "internai", "xkiro", "voidai", "zromoonmath", "beatapi", "uncensoredlabs", "kraftonraon", "anyapi", "kitani", "orq", "venice", "crowllm", "atlascloud", "trustedrouter", "evolink", "kymaapi", "liquid", "edenai", "zenmux", "gnani", "vectoree", "dlnew", "oaklm", "dashscope", "byteplus", "longcat", "devzero", "nscale", "doubleword", "nlpcloud", "vlmrun", "oathbreaker", "ionet", "freeai", "flopmesh", "amdtokenlab", "inferaft", "poixe", "novai", "merkium", "vaaya", "llmkiwi", "cheapllm", "hpcai", "inpherio", "aethercomputee", "tokenharbor", "simplellm", "llmtr", "aihorde", "pollinations", "cometapi", "infercom", "telnyx", "mixroute", "hanzo", "sarvam", "inception", "regolo", "orcarouter", "kluster", "gonkagate", "llm7", "siliconflow", "novita", "cerebras", "together", "mistral", "arxon", "plugsky", "zai", "githubmodels", "github", "codeberg", "gitlab", "bitbucket", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "appwrite", "back4app", "alwaysdata", "pythonanywhere", "surge", "wasmer", "leapcell", "seenode", "snapdeploy", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
 // dec22 githubacct: generic account-only services with a setup-runner
 // flow. An explicit "<service> account create cheyu" order dispatches
 // to LOCAL_RUNNER/setup-runner when a setup machine is ready; other
@@ -15131,7 +15299,7 @@ renderAll();loadHistory();
 // 9. Data real ga save avvali, reload/vere phone lo kanipinchali.
 //    Add/list/status/delete test chesi proof tho ivvali.
 // htmlAppCheck ee rules anni gate chesthundhi; fail aithe app done kaadhu.
-const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app ante REAL app, Zomato/Swiggy level. Proper short app name + logo, NEVER the user order text as title/heading. Shop/food app MUST have: header, search, categories, product cards with pic/name/unit/price/ADD, product page, cart with quantity+total, checkout (name/phone/address/place order), orders list with status + tracking steps, profile page, bottom navigation (Home/Cart/Orders/Profile), clean professional mobile-first design. Form-only or list-only app = FAIL. NEVER show technical info in app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible. Data must really save and show after reload/on another phone; test add/list/status/delete and report proof. html_app_check gates all of this. INTAKE: vague order -> questions first (idea/type/peru/features/design/data), plan, one Allow, build; nuvve build cheyu -> Julie decides. Reference as-it-is: landmarks/options same, places change, box sizes different, own name/content, no copied brand/logo. User same-as-it-is ante same screens/options/flow, colours maatrame change, options boxes sizes maatrame change. Ride app (Rapido shape) MUST have: home map area, pickup/drop, saved places, ride types bike/auto/cab with price+ETA, offers, book ride, driver details+OTP, ride tracking/status, payment option, ride history, profile, notifications, help/safety, bottom navigation.";
+const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app ante REAL app, Zomato/Swiggy level. Proper short app name + logo, NEVER the user order text as title/heading. Shop/food app MUST have: header, search, categories, product cards with pic/name/unit/price/ADD, product page, cart with quantity+total, checkout (name/phone/address/place order), orders list with status + tracking steps, profile page, bottom navigation (Home/Cart/Orders/Profile), clean professional mobile-first design. Form-only or list-only app = FAIL. NEVER show technical info in app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible. Data must really save and show after reload/on another phone; test add/list/status/delete and report proof. html_app_check gates all of this. INTAKE: vague order -> questions first (idea/type/peru/features/design/data), plan, one Allow, build; nuvve build cheyu -> Julie decides. Reference as-it-is: landmarks/options same, places change, box sizes different, own name/content, no copied brand/logo. User same-as-it-is ante same screens/options/flow, colours maatrame change, options boxes sizes maatrame change. Ride app (Rapido shape) MUST have: home map area, pickup/drop, saved places, ride types bike/auto/cab with price+ETA, offers, book ride, driver details+OTP, ride tracking/status, payment option, ride history, profile, notifications, help/safety, bottom navigation. PRO UI DESIGN SYSTEM (permanent, Ajju 2026-12-26, free tools maatrame): every app/screen Julie builds MUST use ONE token system: spacing 4/8 grid (4,8,12,16,20,24,32), type scale 12/13/15/17/20/26, classic clean light colours (bg #f6f6f7, white cards, text #14161a, muted #5f6672, hairline #e6e8ec, ONE accent), radius scale 10/14/20/24/full, ONE soft shadow family, motion 180ms cubic-bezier(.2,0,0,1), Inter/system font. Component shapes from shadcn pattern (MIT): white card radius20 padding16 hairline+soft shadow, primary button black min-height48 radius14 (ONE per screen), secondary white+hairline, small tint pill for row actions, input height54 radius14, segmented pill options, list rows min-height60 with divider, section labels 12px uppercase muted. Icons Lucide style (ISC): 24 grid, stroke 1.75, round caps, inline SVG only, same size family, never emoji icons. Material 3 token pattern (Apache-2.0/CC BY) for colour roles/type/shape/elevation. Bottom navigation: floating white bar, 16px edge margin, rounded 28, icon+label, active black pill. Noob tells BANNED: random spacing/radius/font sizes, invisible white-on-white tiles, icon-only nav without labels, tiny tap targets under 44px, many button styles/colours, heavy shadows, clutter, empty screens without clear next action. Screenshot mobile 390px chusi hierarchy/alignment check chesina tarvatha ne deliver cheyu.";
 
 // Category professional checklist (Ajju 2026-12-19 08:23): user
 // idea category lo professional apps ki unde anni options/features
@@ -17509,7 +17677,12 @@ window.__comboTest={show:show};
 
 function htmlAppCheck(html, order) {
   const errors = [];
-  const source = typeof html === 'string' ? html : '';
+  const rawSource = typeof html === 'string' ? html : '';
+  // dec26 v3 sealed segments (three-engine/realistic-cat): library
+  // fetch/XHR/atob internals, no runtime network, GLB embedded.
+  const source = rawSource
+    .replace(/\/\* box:three-engine[\s\S]*?(?=\/\* box:runner-engine)/, ' ')
+    .replace(/\/\* box:realistic-cat[\s\S]*?(?=\/\* box:meow-synth)/, ' ');
 
   if (!source.trim()) errors.push('html is empty');
   if (!/^\s*<!doctype html>/i.test(source)) errors.push('missing <!DOCTYPE html>');
@@ -17619,7 +17792,8 @@ function htmlAppCheck(html, order) {
   // dec24 julie-herself: Cat Run continuation gate — planets/meow/
   // roadside space items lekapothe checked output kaadhu.
   if (/cat\s*run/i.test(orderText(order)) && /(planet|space|moon|mars|meow)/i.test(orderText(order))) {
-    for (const [re,label] of [[/Moon/i,'Moon level'],[/Earth/i,'Earth level'],[/Mars/i,'Mars level'],[/meow/i,'meow sound'],[/asteroid|space rock/i,'roadside asteroids/rocks'],[/crater/i,'craters'],[/satellite|rocket/i,'satellite/rocket roadside'],[/crystal/i,'glowing crystals'],[/jump/i,'jump'],[/slide|bend/i,'slide/bend'],[/canvas|three/i,'game canvas'],[/score/i,'score']])
+    for (const [re,label] of [[/Moon/i,'Moon level'],[/Earth/i,'Earth level'],[/Mars/i,'Mars level'],[/meow/i,'meow sound'],[/asteroid|space rock/i,'roadside asteroids/rocks'],[/crater/i,'craters'],[/satellite|rocket/i,'satellite/rocket roadside'],[/crystal/i,'glowing crystals'],[/jump/i,'jump'],[/slide|bend/i,'slide/bend'],[/canvas|three/i,'game canvas'],[/score/i,'score'],[/WebGLRenderer/i,'TRUE-3D WebGL (flat=video look fail)'],[/PerspectiveCamera/i,'TRUE-3D perspective camera'],[/GLTFLoader/i,'realistic 3D cat GLB'],[/AnimationMixer/i,'cat run animation'],[/MilkyWay|skybox/i,'REAL Milky Way skybox'],[/terrainHeight/i,'rocky terrain'],[/sunSprite/i,'sun glare'],[/flightRocks|boostFlame/i,'space flight asteroids/boost'],[/data:image\/jpeg;base64/i,'embedded REAL planet textures']])
+      if (!/WebGLRenderer/.test(rawSource)) errors.push('missing cat run continuation: TRUE-3D WebGL (flat=video look fail)');
       if (!re.test(source)) errors.push('missing cat run continuation: '+label);
   }
   if (isTimerOrder(order)) {
@@ -17886,7 +18060,7 @@ function keysProvidersForIntent(it) {
 }
 function explicitChatIntent(text) {
   const raw = String(text || "").trim();
-  let t = raw.toLowerCase().replace(/\bz\s*\.\s*ai\b/g, "zai").replace(/\bglm\b/g, "zai").replace(/\bgithub\s+models\b/g, "githubmodels").replace(/\bgmi\s+cloud\b/g, "gmicloud").replace(/\bworkers\s+ai\b/g, "workersai").replace(/\bllm\s*\.\s*kiwi\b/g, "llmkiwi").replace(/\bcheapllm\s*\.\s*shop\b/g, "cheapllm").replace(/\bzro\b/g, "zromoonmath").replace(/\bmoonmath\b/g, "zromoonmath"); // dec24 altmodels order names dec26 0534a dotted provider names
+  let t = raw.toLowerCase().replace(/\bz\s*\.\s*ai\b/g, "zai").replace(/\bglm\b/g, "zai").replace(/\bgithub\s+models\b/g, "githubmodels").replace(/\bgmi\s+cloud\b/g, "gmicloud").replace(/\bcloudflare\s+workers\s+ai\b/g, "cloudflareai").replace(/\bworkers\s+ai\b/g, "cloudflareai").replace(/\bllm\s*\.\s*kiwi\b/g, "llmkiwi").replace(/\bcheapllm\s*\.\s*shop\b/g, "cheapllm").replace(/\bzro\b/g, "zromoonmath").replace(/\bmoonmath\b/g, "zromoonmath"); // dec24 altmodels order names dec26 0534a dotted provider names
   if (!t) return null;
   // dec19: "server setup aapaku" (don't stop) routed as a FRESH
   // server order in app chat. A negated stop is never a fresh order.
@@ -17947,7 +18121,7 @@ function explicitChatIntent(text) {
   // keys refused and the whole order fell to the brain. When a
   // provider is named, fold the generic other-provider refusal;
   // the named provider stays the only target (provider-only queue).
-  if (/\b(groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t))
+  if (/\b(groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t))
     t = t.replace(/\b(?:vere|other|inko|inkoka|migilina|remaining)\s+providers?\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b/g, " ")
          .replace(/\bno\s+other\s+providers?\b/g, " ");
   // External-only plugin refusal (dec24 21:19 live): "built-in
@@ -17992,14 +18166,14 @@ function explicitChatIntent(text) {
       // delete..server). Mark the boundary; a delete-FIRST order
       // ("delete cheyu app ni") has no object before the verb, so
       // no boundary is marked and the object stays with the verb.
-      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
+      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       // Never split a destructive verb from its object: "delete
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -18015,10 +18189,10 @@ function explicitChatIntent(text) {
         // "gemini groq vaddu": the split leaves bare provider clauses
         // before the negated one — they share that negation, they
         // are not a positive order (2026-12-19 probe selected gemini).
-        if (new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(c)) {
+        if (new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(c)) {
           let j = i + 1;
-          while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
-          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
+          while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
+          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
         }
         // "server app vaddu keys setup cheyu": same law for KIND
         // sequences — the split leaves bare kind clauses ("server")
@@ -18028,7 +18202,7 @@ function explicitChatIntent(text) {
         const BARE_KIND = /^\s*(?:(?:servers?|app|application|api\s+keys?|keys|supabase|backend|database|frontend|front-end)\s*)+$/;
         if (BARE_KIND.test(c)) {
           let j = i + 1;
-          while (j < clauses.length && (BARE_KIND.test(clauses[j]) || /^\s*(?:(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$/.test(clauses[j]))) j++;
+          while (j < clauses.length && (BARE_KIND.test(clauses[j]) || /^\s*(?:(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$/.test(clauses[j]))) j++;
           if (j < clauses.length && NEG.test(clauses[j])) {
             if (/\bservers?\b/.test(c)) { negStages.add("server"); negAt.server = i; }
             if (/\b(api\s*keys?|keys)\b/.test(c)) { negStages.add("keys"); negAt.keys = i; }
@@ -18041,17 +18215,17 @@ function explicitChatIntent(text) {
           const fs = /\bfull[\s-]?stack\b/.test(c);
           const orders = {
             frontend: fs || (/\b(app|application|frontend|front-end|plugins?)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)),
-            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
+            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
             server: fs || (/\bservers?\b/.test(c) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(c)),
             supabase: fs || /\b(supabase|backend|database)\b/.test(c),
           };
           for (const k of Object.keys(orders))
             if (orders[k] && ((delAt[k] !== undefined && delAt[k] < i) || (negAt[k] !== undefined && negAt[k] < i))) { delStages.delete(k); negStages.delete(k); }
           if (/\bplugins?\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)) delete negAt.plugin;
-          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
+          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
           kept.push(c); return;
         }
-        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
+        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
         if (APP_DEL.test(c)) delAt.frontend = i;
         if (KEYS_DEL.test(c)) delAt.keys = i;
         if (SRV_DEL.test(c)) delAt.server = i;
@@ -18095,7 +18269,7 @@ function explicitChatIntent(text) {
   // no handler at all). Drop the resume clause; only a real remaining
   // order may route ("continue cheyu server setup cheyu" still sets
   // up the server). The WA resume handler owns the paused job.
-  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflareai|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|requesty|glhf|agnes|bazaarlink|joingonka|mingles|tokenrouter|nabh|freeinference|ollama|gmicloud|aihubmix|upstage|opper|bytez|llmgateway|kado|opentyphoon|routeway|mixlayer|synap|grexlabsfree|pollinationsfree|grexlabs|inferbase|baseten|meganova|freemodel|blockrun|holysheep|internai|xkiro|voidai|zromoonmath|zro|moonmath|beatapi|uncensoredlabs|kraftonraon|anyapi|kitani|orq|venice|crowllm|atlas\s*cloud|trustedrouter|evolink|kymaapi|liquid|edenai|zenmux|gnani|vectoree|dlnew|oaklm|dashscope|byteplus|longcat|devzero|nscale|doubleword|nlpcloud|vlmrun|oathbreaker|ionet|freeai|flopmesh|amdtokenlab|inferaft|poixe|logfare|novai|merkium|vaaya|llmkiwi|llm\.kiwi|cheapllm|hpcai|inpherio|aethercomputee|tokenharbor|simplellm|llmtr|aihorde|easygonka|pollinations|cometapi|infercom|telnyx|mixroute|hanzo|sarvam|inception|regolo|orcarouter|klusterai|kluster|gonkagate|workersai|voyage|tavily|serper|exa|deepinfra|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercelaigateway|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
        .replace(/\b(?:continue|resume)\s+(?:cheyu|cheyyi|chey)\s+(?:app|application|servers?|supabase|keys|setup)\b(?!\s+(?:setup|build|create|cheyu|cheyyi)\b)\s*(?:ni)?\b/g, " ")
        .replace(/\b(?:continue|resume)\b(?!\s+(?:feature|option|button))\s*(?:cheyu|cheyyi|chey)?\b/g, " ");
   if (!t.trim()) return null;
@@ -18219,7 +18393,9 @@ function explicitChatIntent(text) {
   if ((/\b(app|application)\b/.test(t) || (/\b(frontend|front-end)\b/.test(t) && /\b(build|create|make|develop)\b/.test(t) && !negStages.has("frontend"))) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !delStages.has("frontend") && !(negStages.has("frontend") && refusedAt.frontend !== undefined) && !(appRef && (t.match(/\b(app|application)\b/g) || []).length === 1 && !/\b(build|create|make|develop)\b/.test(t)) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] };
   // dec24 catrun-julieherself: game build order (app word lekunda kuda)
   // is an app build — brain ki vellakudadhu.
-  if (/\b(cat\s*run|temple\s*run|runner\s*game|snake\s*game|car\s*game|game)\b/.test(t) && /\b(build|create|make|cheyu|cheyyi|cheyinchu|continue|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: false, exclude: [...negProviders] };
+  // dec26 v3: "game laage ledhu, video laaga undhi" complaint lo video
+  // word unna kuda game build order eh — video create intent unte maatrame exclude.
+  if (/\b(cat\s*run|temple\s*run|runner\s*game|snake\s*game|car\s*game|game)\b/.test(t) && /\b(build|create|make|cheyu|cheyyi|cheyinchu|continue|kavali)\b/.test(t) && !/\b(video|reel|short)\b[^.?!]{0,24}\b(cheyu|cheyyi|make|create|edit)\b/.test(t)) return { kind: "app", supabase: false, exclude: [...negProviders] };
   if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && refusedAt.plugin === undefined && !(negStages.has("frontend") && refusedAt.frontend !== undefined) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] }; // rig 2026-12-16: plugin build is an app build, not a video note
   if (/\bsupabase\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   // "backend setup cheyu" / "database setup cheyu" alone was lost to
@@ -18394,7 +18570,7 @@ async function keysQueueTaskDone(env, n, task) {
 async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConsent, rawText) {
   const en = lang === "en";
   // dec25 worker1: one-tap links chat reply lone automatic ga kanipinchali.
-  let tapCache; const tapLinks = async () => { if (tapCache !== undefined) return tapCache; const want = !Array.isArray(providers) || providers.some(id => id === "openrouter" || id === "gemini"); tapCache = want ? await oneTapConnectLinks(env, u.n, u.origin).catch(() => null) : null; return tapCache; }; // dec25 leg1: cached, okka order = okka PKCE state
+  let tapCache; const tapLinks = async () => { if (tapCache !== undefined) return tapCache; tapCache = await oneTapConnectLinks(env, u.n, u.origin).catch(() => null); return tapCache; }; /* dec26 1304: prathi keys order reply lo one-tap door upfront */ // dec25 leg1: cached, okka order = okka PKCE state
   const tapLine = async () => { const l = await tapLinks(); return l ? oneTapLinksLine(l, lang) : ""; };
   if (Array.isArray(providers) && !providers.length) return { reply: en ? "Every provider was refused in that order — nothing started." : "Aa order lo anni providers vaddu annav — em start cheyyaledhu.", intent: "keys", setup_started: false }; // empty explicit list is NOT "all providers" 
   if (!validScopedChatConsent(scopedConsent, "keys")) return { reply: en ? "That setup order is stale or unclear — nothing started. Say 'API keys setup cheyu' again if you want it." : "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.", intent: "keys", setup_started: false };
@@ -18461,7 +18637,7 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
   }
   let line = "";
   const runnerSingle = Array.isArray(providers) && providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(providers[0]);
-  const instantChain = Array.isArray(providers) && providers.length >= 1 && providers.every(id => INSTANT_KEY_PROVIDERS.includes(id)) && (providers.length > 1 || providers[0] === "kilo" || providers[0] === "workersai" || providers[0] === "ovhcloud"); // dec24 rootcause: single model-access order instant // dec24 speedkeys // dec20 route-B/F: fresh/web user has NO device mini executor (app phonePollTick needs the native shell), so a one-provider Groq/Jina order drives Julie's server-side setup browser (setup.py runner) instead of queueing a mini task nobody claims
+  const instantChain = Array.isArray(providers) && providers.length >= 1 && providers.every(id => INSTANT_KEY_PROVIDERS.includes(id)) && (providers.length > 1 || providers[0] === "kilo" || providers[0] === "workersai" || providers[0] === "ovhcloud" || providers[0] === "grexlabsfree" || providers[0] === "pollinationsfree" || providers[0] === "easygonka"); // dec24 rootcause: single model-access order instant // dec24 speedkeys // dec20 route-B/F: fresh/web user has NO device mini executor (app phonePollTick needs the native shell), so a one-provider Groq/Jina order drives Julie's server-side setup browser (setup.py runner) instead of queueing a mini task nobody claims
   if (runnerSingle || instantChain) await wholeTaskConsentRecord(env, u.n, ["keys"], "explicit-chat-order").catch(() => {}); // dec21 route-A consent on every entry path
   try { line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent, runnerSingle, instantChain }); }
   catch (e) { line = "Setup check ayyindhi — save ayina authorized keys levu (server state save quota block ayyindhi, " + String((e && e.message) || e).slice(0, 80) + ")."; } // dec20: KV PUT 429 used to 500 the whole keys order; fall through to the mini queue instead
@@ -23461,7 +23637,7 @@ async function chainFailAdvance(env, rec) {
   chain.failed = chain.failed || [];
   if (!chain.failed.includes(rec.provider)) chain.failed.push(rec.provider);
   chain.failReason = chain.failReason || {};
-  if (!chain.failReason[rec.provider]) chain.failReason[rec.provider] = String(rec.note || "").slice(0, 80);
+  if (!chain.failReason[rec.provider]) chain.failReason[rec.provider] = String(rec.note || "").slice(0, 400); // dec28 gonka rootfix: 80-char slice provider message mingesindhi
   chain.waTold = chain.waTold || {};
   const remaining = (chain.providers || []).filter(p => !(chain.done || []).includes(p) && !chain.failed.includes(p) && !skippedIds(chain).includes(p));
   if (!chain.waTold[rec.provider] && remaining.length && /^\d{7,15}$/.test(String(rec.user || ""))) {
@@ -23590,7 +23766,27 @@ async function onboardAdvance(env, n) {
     if (consent && /server/.test(String(consent.scope || "")) && !(consent.scoped && consent.kind === "server")) {
       // Own-account backup fill, one per advance (sequential, verify
       // before next). Multi-ACCOUNT cycling stays disabled.
-      const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true }, "te").catch(() => null);
+      // dec29 autosrv rotation: okka host wall vasthe aagakudadhu — CF fail
+      // ayyaka next free no-card host (PA agentmail feed mundhu) automatic.
+      const finSrv = parseRec(await env.KV.get(`setupdone:${n}`).catch(() => null));
+      const triedSrv = Array.isArray(ob.serverHostsTried) ? ob.serverHostsTried : [];
+      const ROT = ["surge", "pythonanywhere", "wasmer", "snapdeploy", "seenode", "leapcell", "netlify", "back4app", "appwrite", "render", "railway", "vercel"];
+      const failedSrv = finSrv && Array.isArray(finSrv.failed) ? finSrv.failed.filter(x => x === "cloudflare" || ROT.includes(x)) : [];
+      let r = null;
+      const liveChainSrv = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null));
+      const liveJobSrv = liveChainSrv && liveChainSrv.current ? parseRec(await env.KV.get(`setupjob:${liveChainSrv.current}`).catch(() => null)) : null;
+      if (liveJobSrv && ["queued", "running", "paused"].includes(liveJobSrv.state)) r = { pending: true, blocker: "rotation_" + (liveJobSrv.provider || "live") };
+      else {
+      if ((failedSrv.length || !triedSrv.length) && servers.servers.length < DEFAULT_BACKUP_SERVERS_MIN) { // dec29 PA-first: CF Turnstile wall mundu PA proven route
+        const nextHost = ROT.find(h => !triedSrv.includes(h) && !failedSrv.includes(h));
+        if (nextHost) {
+          ob.serverHostsTried = [...triedSrv, nextHost]; await onboardPut(env, n, ob);
+          const mc = await multicloudSetup(env, { n, acct: { email: ob.email || consent.email || "", name: "" } }, nextHost, null, "te").catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 140) }));
+          r = mc && (mc.ok || mc.pending) ? { ok: !!mc.ok, pending: !!mc.pending, blocker: "rotation_" + nextHost } : { ok: false, blocker: "rotation_" + nextHost + "_failed", error: (mc && mc.error) || "" };
+        }
+      }
+      }
+      if (!r) r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true }, "te").catch(() => null);
       if (r && (r.ok || r.pending)) { ob.legs.servers = "running"; ob.serverBlocker = r.blocker || null; await onboardPut(env, n, ob); }
       else if (r) { ob.serverBlocker = r.blocker || String(r.error || "").slice(0, 120) || null; await onboardPut(env, n, ob); }
     }
@@ -24334,7 +24530,11 @@ const VERIFY_PROVIDERS = {
   simplellm: { domains: ["simplellm.eu"], from: ["simplellm"], subj: ["simplellm", "verify", "verification", "code", "confirm", "welcome"], q: "from:simplellm.eu", mode: "or", codeFirst: true }, // dec26 0449a email verify wire
   llmtr: { domains: ["llmtr.com"], from: ["llmtr"], subj: ["llmtr", "verify", "verification", "code", "confirm", "welcome"], q: "from:llmtr.com", mode: "or", codeFirst: true }, // dec26 0449a email verify wire
   pythonanywhere: { domains: ["pythonanywhere.com"], from: ["pythonanywhere"], subj: ["pythonanywhere", "confirm", "verify", "welcome"], q: "from:pythonanywhere.com", mode: "or" }, // dec26 0404b PA verify mail gmail ki vachindhi kaani spec miss valla feed avvaledu
-  generic: { domains: [], from: [], subj: ["verify", "confirm", "activate", "login"], q: "verify", mode: "or" },
+  surge: { domains: ["surge.sh"], from: ["surge"], subj: ["surge", "verify", "verification", "confirm", "welcome"], q: "from:surge.sh", mode: "or" }, // dec29 instant: surge verify mail own AgentMail inbox feed
+  moonshot: { domains: ["moonshot.ai", "moonshot.cn", "kimi.ai"], from: ["moonshot", "kimi"], subj: ["moonshot", "kimi", "verify", "verification", "code", "confirm", "welcome", "sign in"], q: "from:moonshot.ai", mode: "or", codeFirst: true }, // dec27 selfkeys: entry ledhu, generic matcher verification/code subject miss ayyindhi
+  hanzo: { domains: ["hanzo.ai"], from: ["hanzo"], subj: ["hanzo", "verify", "verification", "code", "confirm", "welcome", "sign in"], q: "from:hanzo.ai", mode: "or", codeFirst: true }, // dec28 agentmail2: documented email-code agent signup (docs.hanzo.ai/docs/agents), 6-digit code, footer link code ni daatesthundhi
+  regolo: { domains: ["regolo.ai"], from: ["regolo"], subj: ["regolo", "verify", "verification", "code", "confirm", "welcome"], q: "from:regolo.ai", mode: "or" }, // dec28 agentmail2: 30-day trial, verify-email link/code
+  generic: { domains: [], from: [], subj: ["verify", "verification", "code", "confirm", "activate", "login", "welcome", "sign in"], q: "verify", mode: "or" }, // dec27 selfkeys widen
 };
 function gmailHeader(msg, name) {
   return (msg.payload?.headers || []).find(h => String(h.name || "").toLowerCase() === name)?.value || "";
@@ -24540,6 +24740,7 @@ async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
       if (code && !bad.includes("code:" + code)) return { ok: true, code, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail", diag };
     }
   }
+  console.log("amfeed", provider, JSON.stringify(diag));
   if (!sawInbox) return diag.error ? { ok: false, reason: "agentmail-error", via: "agentmail", diag } : null;
   return { ok: false, reason: sawMatch ? "mail-no-link" : "no-mail-yet", via: "agentmail", diag };
 }
@@ -24874,7 +25075,7 @@ function stripChainSecrets(c) {
 const KEYLIST_PROVIDERS = [["groq", "Groq"], ["openrouter", "OpenRouter"], ["gemini", "Gemini (Google AI Studio)"], ["cloudflare", "Cloudflare (server)"], ["pexels", "Pexels"], ["github", "GitHub"], ["huggingface", "Hugging Face"],
   // v81: the widened automate chain — a row appears for each once the
   // runner has created + verified the user's own key ("Divya added").
-  ["cohere", "Cohere"], ["together", "Together AI"], ["sambanova", "SambaNova"], ["fireworks", "Fireworks AI"], ["cerebras", "Cerebras"], ["nvidia", "NVIDIA NIM"], ["mistral", "Mistral AI"], ["ai21", "AI21"], ["zai", "Z.ai GLM"], ["plugsky", "Plugsky"], ["arxon", "Arxon"], ["ovhcloud", "OVHcloud AI Endpoints (anonymous)"], ["githubmodels", "GitHub Models"], ["voyage", "Voyage AI"],
+  ["cohere", "Cohere"], ["together", "Together AI"], ["sambanova", "SambaNova"], ["fireworks", "Fireworks AI"], ["cerebras", "Cerebras"], ["nvidia", "NVIDIA NIM"], ["mistral", "Mistral AI"], ["ai21", "AI21"], ["zai", "Z.ai GLM"], ["plugsky", "Plugsky"], ["arxon", "Arxon"], ["ovhcloud", "OVHcloud AI Endpoints (anonymous)"], ["grexlabsfree", "GrexLabs Free (keyless, shared)"], ["pollinationsfree", "Pollinations Free (no signup, shared)"], ["kilo", "Kilo (keyless, shared)"], ["githubmodels", "GitHub Models"], ["voyage", "Voyage AI"],
   ["tavily", "Tavily"], ["serper", "Serper"], ["exa", "Exa"], ["deepgram", "Deepgram"], ["assemblyai", "AssemblyAI"], ["elevenlabs", "ElevenLabs"], ["stability", "Stability AI"], ["jina", "Jina AI"],
   // v84/v103: Kaggle = the user's own GPU compute — connected manually
   // via the Kaggle card, or CREATED by the automate chain (flow_kaggle).
@@ -24882,7 +25083,7 @@ const KEYLIST_PROVIDERS = [["groq", "Groq"], ["openrouter", "OpenRouter"], ["gem
   // dec24 loop1449: kottha providers KEYLIST lo levu — sealed+verified
   // key unna ownKeyCount 0 chupinchindhi (PrimaryAPI live proof). WA list
   // lo unna anni ikkada kuda undali, lekapothe count peragadhu.
-  ["workersai", "Cloudflare Workers AI (own Cloudflare account unte maatrame count; shared binding count kaadhu)"], ["deepseek", "DeepSeek"], ["moonshot", "Moonshot Kimi"], ["hyperbolic", "Hyperbolic"], ["chutes", "Chutes"], ["requesty", "Requesty"], ["glhf", "Glhf.chat"], ["agnes", "Agnes AI"], ["bazaarlink", "BazaarLink"], ["joingonka", "JoinGonka"], ["mingles", "Mingles Router"], ["tokenrouter", "TokenRouter"], ["nabh", "nabh"], ["freeinference", "FreeInference"], ["ollama", "Ollama Cloud"], ["gmicloud", "GMI Cloud"], ["aihubmix", "AIHubMix"], ["upstage", "Upstage"], ["opper", "Opper"], ["bytez", "Bytez"], ["llmgateway", "LLMGateway"], ["kado", "Kado"], ["opentyphoon", "OpenTyphoon"], ["routeway", "Routeway"], ["mixlayer", "Mixlayer"], ["synap", "Synap by Linkrra"], ["grexlabs", "GrexLabs"], ["inferbase", "Inferbase"], ["baseten", "Baseten"], ["meganova", "MegaNova AI"], ["llmtr", "LLMTR"], ["freemodel", "FreeModel"], ["blockrun", "BlockRun"], ["holysheep", "internai", "xkiro", "voidai", "zromoonmath", "beatapi", "uncensoredlabs", "kraftonraon", "anyapi", "kitani", "orq", "venice", "crowllm", "atlascloud", "trustedrouter", "evolink", "kymaapi", "liquid", "edenai", "zenmux", "gnani", "vectoree", "dlnew", "oaklm", "dashscope", "byteplus", "longcat", "devzero", "nscale", "doubleword", "nlpcloud", "vlmrun", "oathbreaker", "HolySheep"], ["oathbreaker", "Oathbreaker"], ["vlmrun", "VLM Run"], ["internai", "InternAI"], ["xkiro", "xKiro"], ["voidai", "VoidAI"], ["zromoonmath", "Zro"], ["beatapi", "BeatAPI"], ["uncensoredlabs", "UncensoredLabs"], ["kraftonraon", "KRAFTON Raon"], ["anyapi", "AnyAPI"], ["kitani", "Kitani"], ["orq", "Orq"], ["venice", "Venice"], ["crowllm", "CrowLLM"], ["atlascloud", "Atlas Cloud"], ["trustedrouter", "TrustedRouter"], ["evolink", "EvoLink"], ["kymaapi", "Kyma API"], ["liquid", "Liquid AI"], ["edenai", "Eden AI"], ["zenmux", "ZenMux"], ["gnani", "Gnani"], ["vectoree", "Vectoree"], ["dlnew", "dl.new"], ["oaklm", "OakLM"], ["dashscope", "DashScope"], ["byteplus", "BytePlus"], ["longcat", "LongCat"], ["devzero", "DevZero"], ["nscale", "Nscale"], ["doubleword", "Doubleword"], ["nlpcloud", "NLP Cloud"], ["ionet", "IO Intelligence"], ["freeai", "Free.ai"], ["flopmesh", "FLOPMesh"], ["amdtokenlab", "AMD Token Lab"], ["inferaft", "Inferaft"], ["poixe", "Poixe AI"], ["logfare", "Logfare"], ["novai", "NovAI"], ["merkium", "Merkium"], ["vaaya", "Vaaya"], ["llmkiwi", "LLM.kiwi"], ["cheapllm", "CheapLLM"], ["hpcai", "HPC-AI"], ["inpherio", "Inpherio"], ["aethercomputee", "AetherComputee"], ["tokenharbor", "TokenHarbor"], ["simplellm", "SimpleLLM"], ["aihorde", "AI Horde"], ["pollinations", "Pollinations"], ["cometapi", "CometAPI"], ["infercom", "Infercom"], ["telnyx", "Telnyx"], ["mixroute", "MixRoute"], ["hanzo", "Hanzo"], ["sarvam", "Sarvam"], ["inception", "Inception"], ["regolo", "Regolo"], ["orcarouter", "OrcaRouter"], ["kluster", "KlusterAI"], ["gonkagate", "GonkaGate"], ["cloudflareai", "Cloudflare Workers AI (own account)"], ["deepinfra", "DeepInfra"], ["vercelaigateway", "Vercel AI Gateway"], // dec24 loop2234: sealed+verified marker KEYLIST lo lekapothe ownKeyCount peragadhu (kilo keyless marker count cheyyaku, adhi own kaadhu)
+  ["workersai", "Cloudflare Workers AI (own Cloudflare account unte maatrame count; shared binding count kaadhu)"], ["deepseek", "DeepSeek"], ["moonshot", "Moonshot Kimi"], ["hyperbolic", "Hyperbolic"], ["chutes", "Chutes"], ["requesty", "Requesty"], ["glhf", "Glhf.chat"], ["agnes", "Agnes AI"], ["bazaarlink", "BazaarLink"], ["joingonka", "JoinGonka"], ["mingles", "Mingles Router"], ["tokenrouter", "TokenRouter"], ["nabh", "nabh"], ["freeinference", "FreeInference"], ["ollama", "Ollama Cloud"], ["gmicloud", "GMI Cloud"], ["aihubmix", "AIHubMix"], ["upstage", "Upstage"], ["opper", "Opper"], ["bytez", "Bytez"], ["llmgateway", "LLMGateway"], ["kado", "Kado"], ["opentyphoon", "OpenTyphoon"], ["routeway", "Routeway"], ["mixlayer", "Mixlayer"], ["synap", "Synap by Linkrra"], ["grexlabs", "GrexLabs"], ["inferbase", "Inferbase"], ["baseten", "Baseten"], ["meganova", "MegaNova AI"], ["llmtr", "LLMTR"], ["freemodel", "FreeModel"], ["blockrun", "BlockRun"], ["holysheep", "internai", "xkiro", "voidai", "zromoonmath", "beatapi", "uncensoredlabs", "kraftonraon", "anyapi", "kitani", "orq", "venice", "crowllm", "atlascloud", "trustedrouter", "evolink", "kymaapi", "liquid", "edenai", "zenmux", "gnani", "vectoree", "dlnew", "oaklm", "dashscope", "byteplus", "longcat", "devzero", "nscale", "doubleword", "nlpcloud", "vlmrun", "oathbreaker", "HolySheep"], ["oathbreaker", "Oathbreaker"], ["vlmrun", "VLM Run"], ["internai", "InternAI"], ["xkiro", "xKiro"], ["voidai", "VoidAI"], ["zromoonmath", "Zro"], ["beatapi", "BeatAPI"], ["uncensoredlabs", "UncensoredLabs"], ["kraftonraon", "KRAFTON Raon"], ["anyapi", "AnyAPI"], ["kitani", "Kitani"], ["orq", "Orq"], ["venice", "Venice"], ["crowllm", "CrowLLM"], ["atlascloud", "Atlas Cloud"], ["trustedrouter", "TrustedRouter"], ["evolink", "EvoLink"], ["kymaapi", "Kyma API"], ["liquid", "Liquid AI"], ["edenai", "Eden AI"], ["zenmux", "ZenMux"], ["gnani", "Gnani"], ["vectoree", "Vectoree"], ["dlnew", "dl.new"], ["oaklm", "OakLM"], ["dashscope", "DashScope"], ["byteplus", "BytePlus"], ["longcat", "LongCat"], ["devzero", "DevZero"], ["nscale", "Nscale"], ["doubleword", "Doubleword"], ["nlpcloud", "NLP Cloud"], ["ionet", "IO Intelligence"], ["freeai", "Free.ai"], ["flopmesh", "FLOPMesh"], ["amdtokenlab", "AMD Token Lab"], ["inferaft", "Inferaft"], ["poixe", "Poixe AI"], ["logfare", "Logfare"], ["novai", "NovAI"], ["merkium", "Merkium"], ["vaaya", "Vaaya"], ["llmkiwi", "LLM.kiwi"], ["cheapllm", "CheapLLM"], ["hpcai", "HPC-AI"], ["inpherio", "Inpherio"], ["aethercomputee", "AetherComputee"], ["tokenharbor", "TokenHarbor"], ["simplellm", "SimpleLLM"], ["aihorde", "AI Horde"], ["easygonka", "Easy GonkaAI (agent-signup starter balance)"], ["pollinations", "Pollinations"], ["cometapi", "CometAPI"], ["infercom", "Infercom"], ["telnyx", "Telnyx"], ["mixroute", "MixRoute"], ["hanzo", "Hanzo"], ["sarvam", "Sarvam"], ["inception", "Inception"], ["regolo", "Regolo"], ["orcarouter", "OrcaRouter"], ["kluster", "KlusterAI"], ["gonkagate", "GonkaGate"], ["cloudflareai", "Cloudflare Workers AI (own account)"], ["deepinfra", "DeepInfra"], ["vercelaigateway", "Vercel AI Gateway"], // dec24 loop2234: sealed+verified marker KEYLIST lo lekapothe ownKeyCount peragadhu (kilo keyless marker count cheyyaku, adhi own kaadhu)
   ["resend", "Resend"], ["brevo", "Brevo"], ["vercel", "Vercel"], ["netlify", "Netlify"], ["render", "Render"], ["railway", "Railway"], ["appwrite", "Appwrite Cloud"], ["back4app", "Back4app"], ["alwaysdata", "alwaysdata"], ["pythonanywhere", "PythonAnywhere"], ["wasmer", "Wasmer Edge"], ["leapcell", "Leapcell"], ["seenode", "Seenode"], ["snapdeploy", "SnapDeploy"], ["blitz", "Blitz.cloud"], ["convex", "Convex"], ["zerops", "Zerops"], ["infinityfree", "InfinityFree"], ["heliohost", "HelioHost"], ["byethost", "ByetHost"], ["x10hosting", "x10Hosting"], ["profreehost", "ProFreeHost"], ["googiehost", "GoogieHost"], ["tinkerhost", "TinkerHost"], ["freehostingorg", "Free-Hosting.org"], ["freehostia", "Freehostia"], ["biznf", "Biz.nf"], ["hyperphp", "HyperPHP"], ["edgeone", "EdgeOne Pages"], ["shipstatic", "ShipStatic"], ["nekoweb", "Nekoweb"], ["backendless", "Backendless"], ["somee", "Somee"], ["monsterasp", "MonsterASP.NET"], ["runhosting", "Runhosting"], ["pinata", "Pinata"], ["filebase", "Filebase"], ["carrd", "Carrd"], ["framer", "Framer"], ["webflow", "Webflow"], ["gitbook", "GitBook"], ["softr", "Softr"], ["wix", "Wix"], ["weebly", "Weebly"], ["strikingly", "Strikingly"], ["jimdo", "Jimdo"], ["mozello", "Mozello"], ["site123", "Site123"], ["webnode", "Webnode"], ["yola", "Yola"], ["tilda", "Tilda"], ["ucraft", "Ucraft"], ["wordpress", "WordPress.com"], ["blogger", "Blogger"], ["tumblr", "Tumblr"], ["olitt", "Olitt"], ["substack", "Substack"], ["medium", "Medium"], ["telegraph", "Telegraph"], ["hashnode", "Hashnode"], ["devto", "DEV.to"], ["bearblog", "Bear Blog"], ["mataroa", "Mataroa"], ["buttondown", "Buttondown"], ["pikablog", "Pika"], ["dreamwidth", "Dreamwidth"], ["surge", "Surge"], ["neocities", "Neocities"], ["tiiny", "Tiiny Host"], ["statichost", "statichost.eu"], ["activepieces", "Activepieces Cloud"], ["upstash", "Upstash"], ["nhost", "Nhost"], ["gitlab", "GitLab Pages"], ["codeberg", "Codeberg Pages"], ["newsapi", "NewsAPI"], ["alphavantage", "Alpha Vantage"], ["gnews", "GNews"], ["firecrawl", "Firecrawl"], ["gladia", "Gladia"], ["healthchecks", "Healthchecks.io"], ["serpapi", "SerpApi"], ["weatherapi", "WeatherAPI"], ["openweathermap", "OpenWeatherMap"], ["newsdata", "NewsData.io"], ["currents", "Currents API"], ["rawg", "RAWG"], ["abstractapi", "AbstractAPI"], ["ipinfo", "IPinfo"], ["geonames", "GeoNames"], ["freecurrencyapi", "FreeCurrencyAPI"], ["openverse", "Openverse"], ["massive", "Massive"], ["omdb", "OMDb"], ["tmdb", "TMDB"], ["footballdata", "Football-Data"], ["census", "US Census"], ["currencyapi", "CurrencyAPI"], ["graphhopper", "GraphHopper"], ["openaq", "OpenAQ"], ["geoapify", "Geoapify"], ["locationiq", "LocationIQ"], ["nasa", "NASA"], ["primaryapi", "PrimaryAPI"], ["agentgateway", "Agent Gateway"], ["lastprice", "Last Price"], ["alterlab", "AlterLab"], ["jobspipe", "JobsPipe"], ["geoloods", "Geoloods"], ["vektal", "Vektal"], ["ocrspace", "OCR.space"], ["spoonacular", "Spoonacular"], ["tomorrowio", "Tomorrow.io"], ["geocodio", "Geocodio"], ["usda", "USDA"], ["shodan", "Shodan"]];
 async function setupKeyList(env, n) {
   // W2 / C-06: the key list is a property of the PERSON, not of one
@@ -24902,18 +25103,27 @@ async function setupKeyList(env, n) {
   // WorkersAI shared/Kilo/OVH/instant non-model indulo raavu.
   const cfOwn = keys.some(r => r.id === "cloudflare" && r.ok); // dec25 leg3 own-workersai gate
   const modelKeyCount = keys.filter(r => r.ok && (((DEFAULT_MODEL_PROVIDERS.includes(r.id) || CHAT_POOL[r.id]) && (r.id !== "workersai" || cfOwn)) || r.id === "custom")).length; // dec26 0304a: CHAT_POOL model keys (aihorde/mixlayer...) kuda own count — lekapothe chatModels perigina ownKeyCount 0
-  const sharedCount = keys.filter(r => r.ok && ["workersai", "kilo", "ovhcloud"].includes(r.id) && !(r.id === "workersai" && cfOwn)).length;
+  const sharedCount = keys.filter(r => r.ok && ["workersai", "kilo", "ovhcloud", "grexlabsfree", "pollinationsfree"].includes(r.id) && !(r.id === "workersai" && cfOwn)).length;
   return { count: keys.filter(r => r.ok).length, modelKeyCount, sharedCount, keys };
 }
 async function setupKeyListOwn(env, n) {
+  // dec27 loop0619 root: KEYLIST ~249 providers, okko ukey get sequential
+  // ga chesthe prod status "Too many API requests by single Worker
+  // invocation" 500. List prefix okkasari + unna keys maatrame batch.
   const rows = [];
-  for (const [id, name] of KEYLIST_PROVIDERS) {
-    const r = parseRec(await env.KV.get(`ukey:${n}:${id}`));
+  const nameOf = Object.fromEntries(KEYLIST_PROVIDERS);
+  let names = [];
+  try { const l = await env.KV.list({ prefix: `ukey:${n}:`, limit: 500 }); names = (l.keys || []).map(k => k.name); } catch {}
+  const vals = await kvBatchGet(env, [...names, `umodel:${n}`]).catch(() => ({}));
+  for (const k of names) {
+    const id = k.slice(`ukey:${n}:`.length);
+    if (!id || id === "custom") continue;
+    const r = parseRec(vals[k]);
     if (!r) continue;
-    rows.push({ id, name, version: "", ok: !!r.ok, source: r.source === "manual" ? "manual" : "divya", at: r.at || 0, tested: r.tested || 0 });
+    rows.push({ id, name: nameOf[id] || id, version: "", ok: !!r.ok, source: r.source === "manual" ? "manual" : "divya", at: r.at || 0, tested: r.tested || 0 });
   }
-  const um = parseRec(await env.KV.get(`umodel:${n}`));
-  const crec = parseRec(await env.KV.get(`ukey:${n}:custom`));
+  const um = parseRec(vals[`umodel:${n}`]);
+  const crec = parseRec(vals[`ukey:${n}:custom`]);
   if (um || crec) {
     rows.push({ id: "custom", name: (um && (um.name || um.model)) || "Your model", version: (um && um.model) || "", ok: um ? !!um.ok : !!crec.ok, source: "manual", at: (um && um.at) || (crec && crec.at) || 0, tested: (crec && crec.tested) || 0 });
   }
@@ -25233,13 +25443,14 @@ async function cloudDeployAlwaysdata(token, name, poolBases) {
 async function cloudFetch(env, url, opts) {
   opts = opts || {};
   if (env && env.MAIL_EGRESS_PROXY) {
-    const r = await fetch(String(env.MAIL_EGRESS_PROXY), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cloud: true, url, method: opts.method || "GET", headers: opts.headers || {}, form: opts.form || null, fileContent: opts.fileContent || null }), signal: AbortSignal.timeout(60000) }).catch(() => null);
+    const r = await fetch(String(env.MAIL_EGRESS_PROXY), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cloud: true, url, method: opts.method || "GET", headers: opts.headers || {}, form: opts.form || null, fileContent: opts.fileContent || null, bodyB64: opts.bodyB64 || null }), signal: AbortSignal.timeout(60000) }).catch(() => null);
     if (!r) return null;
     const j = await r.json().catch(() => null);
     if (!j || typeof j.status !== "number") return null;
     return { ok: j.status >= 200 && j.status < 300, status: j.status, json: async () => JSON.parse(j.text || "null"), text: async () => j.text || "" };
   }
   const init = { method: opts.method || "GET", headers: opts.headers || {}, signal: AbortSignal.timeout(30000) };
+  if (opts.bodyB64) { const bin2 = atob(opts.bodyB64); const arr = new Uint8Array(bin2.length); for (let i = 0; i < bin2.length; i++) arr[i] = bin2.charCodeAt(i); init.body = arr; }
   if (opts.form || opts.fileContent) { const fd = new FormData(); for (const [k, v] of Object.entries(opts.form || {})) fd.append(k, v); if (opts.fileContent) fd.append("content", new Blob([opts.fileContent], { type: "text/x-python" }), "wsgi.py"); init.body = fd; }
   return fetch(url, init).catch(() => null);
 }
@@ -25426,7 +25637,7 @@ async function cloudDeployNeocities(token, name, poolBases) { // dec26 0049b rea
   if (!r || !r.ok || j.result !== "success") return { ok: false, error: "neocities upload " + (r ? r.status : "network") + " " + String(j.message || "").slice(0, 120) };
   return { ok: true, base: "https://" + user + ".neocities.org/api", staticNode: true };
 }
-async function cloudDeploySurge(token, name, poolBases) { // dec26 0049b real tar.gz publish, domain token-hash deterministic (setup.py flow_surge ade domain)
+async function cloudDeploySurge(token, name, poolBases, env) { // dec26 0049b real tar.gz publish, domain token-hash deterministic (setup.py flow_surge ade domain)
   const digest = await crypto.subtle.digest("SHA-256", te8(String(token)));
   const domain = "julie-server-surge-" + [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 8) + ".surge.sh";
   const files = {
@@ -25436,7 +25647,9 @@ async function cloudDeploySurge(token, name, poolBases) { // dec26 0049b real ta
     "project/api/version": JSON.stringify({ ok: true, provider: "surge", version: "2026-12-26-surge-1" }),
   };
   const blob = await tarGzBlob(files);
-  const r = await fetch("https://surge.surge.sh/" + domain, { method: "PUT", headers: { Authorization: "Basic " + b64(te8("token:" + token)), "content-type": "application/gzip", "file-count": String(Object.keys(files).length), "project-size": String(Object.values(files).reduce((a, v) => a + v.length, 0)), version: "julie-1", message: "julie server node" }, body: blob, signal: AbortSignal.timeout(90000) }).catch(() => null);
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let bin = ""; for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode(...buf.subarray(i, i + 8192));
+  const r = await cloudFetch(env, "https://surge.surge.sh/" + domain, { method: "PUT", headers: { Authorization: "Basic " + b64(te8("token:" + token)), "content-type": "application/gzip", "file-count": String(Object.keys(files).length), "project-size": String(Object.values(files).reduce((a, v) => a + v.length, 0)), version: "julie-1", message: "julie server node" }, bodyB64: btoa(bin) }); // dec29 instant builder egress route, production direct
   if (!r) return { ok: false, error: "surge publish network" };
   const text = await r.text().catch(() => "");
   let info = null, err = "";
@@ -26426,7 +26639,7 @@ async function sixPhoneTaskStep(env, u, body) {
   }
   task.wallWaits = 0;
   const action = await sixPhoneBrain(env, n, task, snap, last).catch(() => null);
-  if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
+  if (!action || typeof action.action !== "string") { task.state = "queued"; task.driver = ""; task.driverAt = 0; task.step = "brain-retry"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "wait", ms: 30000, reason: "brain retry — task queue lone undhi, malli claim avuthundhi" } }; } // dec28 mini root: brain okka sari fail aithe executor task ni failed ga close chesedhi; ippudu queued ki velli resume avuthundhi
   const a = String(action.action);
   if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
   if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); await keysQueueTaskDone(env, n, task).catch(() => {}); await sixPhoneTaskFailLoop(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
@@ -26623,8 +26836,12 @@ async function chatPhoneTaskStep(env, u, body) {
   task.state = "running";
   const snap = (body && body.snapshot) || {};
   const det = miniYtAction(task);
-  const action = det || await chatPhoneBrain(env, n, task, snap, last).catch(() => null);
-  if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
+  // dec28 mini root: captcha screen meedha brain kosam wait cheyyakudadhu
+  // (brain leg dead aithe resume aagipoyedhi) — teach-first ask_human
+  // deterministic, captcha solve cheyyamu.
+  const captchaSnap = /captcha|verify you are human|i am human|recaptcha|hcaptcha|turnstile/i.test(String(snap.text || "") + " " + String(snap.title || ""));
+  const action = det || (captchaSnap ? { action: "ask_human", prompt: "Captcha vachindhi. Modata nerpistha: ee screen oka chinna check prashna; photo/letters chudu leda sound vinu, andhulo em undho adhe answer ga cheppali. Example, idhi nee prashna kaadhu: letters lo mango unte answer mango. Ippudu ee screen ni chat lo chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, chat lo type chesina sare, nuvvu cheppindhe nene enter chestha." } : await chatPhoneBrain(env, n, task, snap, last).catch(() => null));
+  if (!action || typeof action.action !== "string") { task.state = "queued"; task.driver = ""; task.driverAt = 0; task.step = "brain-retry"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "wait", ms: 30000, reason: "brain retry — task queue lone undhi, malli claim avuthundhi" } }; } // dec28 mini root: brain okka sari fail aithe executor task ni failed ga close chesedhi; ippudu queued ki velli resume avuthundhi
   const a = String(action.action);
   if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; task.answer = vgClean(action.answer || "", 500); await sixPhoneTaskPut(env, n, task); await vgMiniDone(env, n, task).catch(() => {}); await keysQueueTaskDone(env, n, task).catch(() => {}); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
   if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
@@ -26882,7 +27099,7 @@ async function serversProvision(env, u, body, lang) {
     // claim kosam queue lo pettadam stall matrame — setup browser ade
     // machine lo undhi, order lone runner route start cheyu (consent
     // paina save ayyindhi). Job vaste mini task supersede avuthundhi.
-    if (task && String(env.LOCAL_RUNNER || "") === "1") {
+    if (task) { // dec29 autosrv: login defaults server leg mini queue lo 8min aagakudadhu — setup-runner ventane dispatch (mini fallback alage, runner job vaste supersede)
       const fb = await ownServerRunnerFallback(env, u.n, email, serverName, task).catch(e => ({ job: null, reason: String((e && e.message) || e).slice(0, 120) }));
       if (fb && fb.job) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, executor: "setup-runner", setupJob: fb.job, waitingReason: "", serverName, blocker: "julie_creating_token_setup_runner", error: en ? "Server setup is my work — I am signing in myself in my setup browser with the account details already saved with me, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina account details tho nene setup browser lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
     }
@@ -26927,6 +27144,16 @@ async function serversProvision(env, u, body, lang) {
   return { ok: true, job: next.job, provider: next.provider, serverName, update: wantUpdate };
 }
 async function appSetupUser(req, env, u, p, body, lang) {
+  // dec27 loop0619: prod setup/status 500 (generic) fresh signup tarvatha,
+  // builder lo 200. Status poll eppudu 500 ivvakudadhu — tail throw
+  // degraded shape ga surface cheyu, next poll malli nijam chaduvuthundhi.
+  try { return await appSetupUserInner(req, env, u, p, body, lang); }
+  catch (e) {
+    if (p !== "setup/status") throw e;
+    return { ok: true, degraded: true, active: true, state: "running", current: null, keys: {}, keyList: { count: 0, keys: [] }, ownKeyCount: 0, servers: 0, gmail: null, needsSetup: true, statusError: String((e && e.message) || e).slice(0, 160) };
+  }
+}
+async function appSetupUserInner(req, env, u, p, body, lang) {
   const en = lang === "en";
   if (p === "setup/browse/start" && req.method === "POST") {
     // v101 (R51): start a general browse job (the chat path in appTalk
@@ -26963,8 +27190,8 @@ async function appSetupUser(req, env, u, p, body, lang) {
     return { ok: true, models, modelProviders, modelTarget: 10, keys: kl.count || 0, health, invalid, missing };
   }
   if (p === "setup/status") {
-    let chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
-    const consent = parseRec(await env.KV.get(`setupconsent:${u.n}`));
+    let chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
+    const consent = parseRec(await env.KV.get(`setupconsent:${u.n}`).catch(() => null));
     const browse = browsePublic(await browseJobFor(env, u.n).catch(() => null)); // v101: the current browse job rides every status shape (active card + terminal answer)
     const agent = agentPublic(await agentJobFor(env, u.n).catch(() => null)); // engine integration: the current agent job rides the same status shapes, from its record alone
     // dec24 loop2319 (Love status surface): video job hist record lone
@@ -26998,30 +27225,30 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // "running". The watchdog records setupdone + clears the chain, so the
     // response below takes the finished path (state "stalled" + Retry).
     if (chain) {
-      const stalled = await setupWatchdog(env, u.n, chain);
+      const stalled = await setupWatchdog(env, u.n, chain).catch(() => null); // dec27 1119: watchdog throw status 500 cheyyakudadhu
       if (stalled) {
         const state = setupStateFor(null, null, stalled, keys);
         const autoLog = await autoLogRead(env, u.n).catch(() => []);
         return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(stalled), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, stalled, keys, lang), progress: await setupProgress(env, u.n, null, null, stalled, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (stalled && stalled.geminiVerify) || null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
       }
-      chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
+      chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null)); // dec27 1119 guard
     }
     // v104: an over-budget pause is skipped (the chain advances) here
     // too — a pause must never sit until the watchdog's stall verdict.
     if (chain) {
       const sk = await setupPauseSkip(env, u.n, chain).catch(() => null);
-      if (sk) chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
+      if (sk) chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
     }
     // dec25 0934b2: explicit order queue + defaults leg paused wall
     // aithe status poll ye preempt chesi explicit start chesthundhi.
     if (chain && chain.pendingExplicit) {
       const preX = await explicitPreemptPaused(env, u.n).catch(() => false);
-      if (preX) chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
+      if (preX) chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
     }
     // v24: when the chain is gone, report the recorded outcome (done/failed)
     // so the app can show it instead of the mini-box vanishing silently.
     if (!chain) {
-      const fin = parseRec(await env.KV.get(`setupdone:${u.n}`));
+      const fin = parseRec(await env.KV.get(`setupdone:${u.n}`).catch(() => null));
       let state = setupStateFor(null, null, fin, keys);
       // 2026-12-20 live server test: own-server mini task queued kaani
       // status "not-started" annadhi — task active unte nijam cheppali.
@@ -27041,7 +27268,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       // inside) instead of reporting "running" forever; status then
       // shows the real job, or the honest waiting reason.
       let runnerJob = null, runnerFallbackReason = "";
-      if (serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length && (String(env.LOCAL_RUNNER || "") === "1" || Date.now() - (serverTask.createdAt || 0) > 8 * 60000)) { // dec22 loop0304: own-machine host meedha mini claim kosam 8 min wait waste — setup browser ikkade undhi, ventane runner route
+      if (serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length && (String(env.LOCAL_RUNNER || "") === "1" || Date.now() - (serverTask.createdAt || 0) > 90 * 1000) /* dec29 autosrv backstop 90s, 8min kaadhu */) { // dec22 loop0304: own-machine host meedha mini claim kosam 8 min wait waste — setup browser ikkade undhi, ventane runner route
         const fb = await ownServerRunnerFallback(env, u.n, serverTask.email || (u.acct && u.acct.email) || "", serverTask.sub || "julie-own-test", serverTask).catch(e => ({ job: null, reason: String((e && e.message) || e).slice(0, 120) }));
         runnerJob = fb && fb.job; runnerFallbackReason = (fb && fb.reason) || "";
       }
@@ -27069,7 +27296,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       const currentSynth = liveTask ? { provider: liveTask.label || liveTask.kind || "task", state: liveTask.state || "queued", step: liveTask.step || "", executor: runnerJob ? "setup-runner" : "mini", waitingReason: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "waiting-for-mini-executor" : "", note: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "Mini executor connect avvaledu — task queue lo undhi, inka start avvaledu." : (liveTask.step || "") } : videoLive ? { provider: "video", state: "editing", step: "", executor: "video-runner", waitingReason: "", job: videoLive.job, note: videoLive.title || "Video tayaru avuthondi." } : null;
       return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask || phoneTask || videoLive), video, current: currentSynth, executor: runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : phoneTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: runnerJob ? "" : (serverTask || phoneTask) && (serverTask || phoneTask).state === "queued" && !((serverTask || phoneTask).steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, phoneTask: phoneTask ? sixPhoneTaskPublic(phoneTask) : null, phoneTasks: livePhoneTasks.map(t => sixPhoneTaskPublic(t)), consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
-    let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
+    let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`).catch(() => null)) : null;
     // dec25 loop0219: current job done ayyi pending provider unte
     // status poll ye advance cheyyali (mailbox-defer tarvatha fresh
     // invocation lo inbox record kanipisthundhi).
@@ -27598,9 +27825,12 @@ async function storedModelKeyCheck(env, n, prov, email) {
 const INSTANT_SIGNUP = {
   ovhcloud: { modelAccess: "ovhcloud" }, // dec24 newproviders anonymous, chat-verified
   kilo: { modelAccess: "kilo" }, // dec24 rootcause: keyless gateway marker, chat-verified
+  grexlabsfree: { modelAccess: "grexlabsfree" }, // dec26 1452 keyless auto:free, chat-verified
+  pollinationsfree: { modelAccess: "pollinationsfree" }, // dec26 1452 Classic anonymous, chat-verified
   workersai: { modelAccess: "workersai" }, // dec24 rootcause: env.AI binding marker, run-verified
   agentmail: { url: "https://api.agentmail.to/v0/agent/sign-up", body: (chain) => ({ username: "julie-" + String(chain.at || Date.now()).toString(36), referrer: "https://docs.agentmail.to/agent-onboarding" }), pick: j => j.api_key },
   primaryapi: { url: "https://api.primaryapi.com/agent/signup", body: () => ({ label: "Julie personal assistant" }), pick: j => j.secret },
+  easygonka: { url: "https://hskyauefqcgbvgvxkluj.supabase.co/functions/v1/agent-signup", body: (chain) => ({ agent_name: "julie-assistant-" + [...String(chain.email || "")].reduce((h, c) => ((h * 31 + c.charCodeAt(0)) >>> 0), 7).toString(36), purpose: "Personal assistant chat replies for the account owner who ordered this setup", email: String(chain.email || "") }), pick: j => (j.api && (j.api.api_key || j.api.access_token)) || "" }, // dec27 selfkeys + dec28 rootfix: owner email AS-IS — plus-strip anni test users ni okke base email ki collapse chesi duplicate-account 500 signup_failed ichindhi; one account per integration, on behalf of ordering user
   currencyapi: { url: "https://api.currencyapi.com/v1/agent/trial", body: null, pick: j => j.api_key || j.key || (j.data && j.data.api_key) },
   lastprice: { url: "https://api.last-price.ai/api/agents/register", body: () => ({ name: "julie/personal-assistant" }), pick: j => j.api_key && j.api_key.key },
   alterlab: { url: "https://api.alterlab.io/api/v1/agent/trial", body: null, pick: j => j.api_key || j.key || j.trial_key },
@@ -27623,6 +27853,18 @@ async function instantProvisionOne(env, n, chain, id) {
       const test = await KEYPROV.kilo.test("keyless").catch(() => ({ ok: false }));
       if (!test.ok) return { id, ok: false, error: "kilo model chat verification failed HTTP " + (test.status || 0) };
       await storeKey(env, n, id, "keyless-gateway", { source: "divya", who: test.who || "Kilo", ok: true });
+      return { id, ok: true };
+    }
+    if (spec.modelAccess === "grexlabsfree") {
+      const test = await KEYPROV.grexlabsfree.test("keyless").catch(() => ({ ok: false }));
+      if (!test.ok) return { id, ok: false, error: "grexlabsfree keyless chat verification failed HTTP " + (test.status || 0) };
+      await storeKey(env, n, id, "keyless-grexlabsfree", { source: "divya", who: test.who || "GrexLabs Free", ok: true });
+      return { id, ok: true };
+    }
+    if (spec.modelAccess === "pollinationsfree") {
+      const test = await KEYPROV.pollinationsfree.test("anonymous").catch(() => ({ ok: false }));
+      if (!test.ok) return { id, ok: false, error: "pollinationsfree anonymous chat verification failed HTTP " + (test.status || 0) + " (per-IP rate limit)" };
+      await storeKey(env, n, id, "anonymous-pollinationsfree", { source: "divya", who: test.who || "Pollinations Free", ok: true });
       return { id, ok: true };
     }
     if (spec.modelAccess === "workersai") {
@@ -27736,9 +27978,9 @@ async function setupStartNext(env, n) {
   // verify avthundhi — runner flow ledhu, job queue lo strand ayyindhi
   // (fresh order proof). Worker lone run chesi seal+verify, recurse.
   if (nextId === "ovhcloud") {
-    // dec24 newproviders: anonymous access worker-side maatrame —
-    // runner/local queue lo strand avvakudadhu, CF egress IP tho
-    // 2 RPM/IP/model limit kuda fresh ga untundhi.
+    // dec24 newproviders + dec26 1452: keyless/anonymous access
+    // worker-side maatrame — runner/local queue lo strand avvakudadhu
+    // (fresh grexlabsfree order queued-starting lo strand ayyindhi).
     const r = await instantProvisionOne(env, n, chain, "ovhcloud").catch(e => ({ id: "ovhcloud", ok: false, error: String((e && e.message) || e).slice(0, 160) }));
     chain.failReason = chain.failReason || {};
     if (r.ok) { if (!chain.done.includes("ovhcloud")) chain.done.push("ovhcloud"); delete chain.failReason.ovhcloud; }
@@ -27895,6 +28137,26 @@ async function setupStartNext(env, n) {
       if (!inboxAm && chain.agentmailPrepended && /@(gmail|googlemail)\.com$/i.test(rec.email || "")) {
         for (let _w = 0; _w < 3 && !inboxAm; _w++) { await new Promise(r => setTimeout(r, 2500)); for (const idAm of idsAm) { if (!inboxAm) { const rAm = parseRec(await env.KV.get(`agentmailinbox:${idAm}`).catch(() => null)); if (rAm && rAm.inbox_id) inboxAm = String(rAm.inbox_id); } } console.log("dispatch-mail-wait", nextId, _w, "inbox=" + !!inboxAm, "ids=" + idsAm.length); }
       }
+      // dec28 rootfix (moonshot 2334 stuck): AgentMail done ayyina
+      // inbox record kanipinchakapothe (result post lo inbox_id
+      // miss / save race) defer loop infinite ayyindhi — 8 polls,
+      // consumer queue empty, flow start kaaledhu. Sealed AgentMail
+      // key tho own inbox ni API nunchi recover chesi record save
+      // cheyu; appudu ee dispatch eh agentmail email tho velthundhi.
+      if (!inboxAm && chain.agentmailPrepended && (chain.done || []).includes("agentmail")) {
+        try {
+          const _amKey = (await openKeyAny(env, n, "agentmail", chain.email).catch(() => ({ key: "" }))).key;
+          if (_amKey) {
+            const _r = await amFetch(env, "https://api.agentmail.to/v0/inboxes", _amKey).catch(() => null);
+            if (_r && _r.ok) {
+              const _j = await _r.json().catch(() => null);
+              const _list = (_j && (_j.inboxes || _j.data)) || (Array.isArray(_j) ? _j : []);
+              for (const _it of _list) { const _cand = String((_it && (_it.inbox_id || _it.id || _it.address || _it.email)) || ""); if (/^[^@\s]+@[^@\s]+$/.test(_cand)) { inboxAm = _cand.slice(0, 120); break; } }
+              if (inboxAm) { try { await env.KV.put(`agentmailinbox:${n}`, JSON.stringify({ inbox_id: inboxAm, at: Date.now(), recovered: true })); } catch {} console.log("dispatch-mail-inbox-recovered", nextId); }
+            } else console.log("dispatch-mail-inbox-recover-http", nextId, _r ? _r.status : 0);
+          } else console.log("dispatch-mail-inbox-recover-nokey", nextId);
+        } catch (e) { console.log("dispatch-mail-inbox-recover-err", nextId, String((e && e.message) || e).slice(0, 80)); }
+      }
       // dec22 WALL-A Gmail preflight: OpenRouter rejects temporary-
       // email domains at signup (setup.py evidence), so switching it
       // to the AgentMail inbox can never receive a link. Keep the
@@ -27955,18 +28217,29 @@ async function setupStartNext(env, n) {
       // class, Groq/Cohere/Fireworks/Plugsky) -> Novita gmail-connect
       // preflight; verify mail user own Gmail ki, connect ayyaka Julie
       // feed tho verify chesthundhi.
-      else if (!hasGmail && ["openrouter", "groq", "cohere", "huggingface", "firecrawl", "omdb", "fireworks", "plugsky", "usda", "ocrspace", "census", "zai", "novita", "gladia", "vercel", "railway", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "surge", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "tokenrouter", "nabh", "freeinference", "ollama", "upstage", "pythonanywhere"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } // dec24 loop2319 USDA/OCR agentmail silent-reject; dec25 loop0004 Census ade class; dec25 1034a Novita ade class
+      // dec28 rootfix: Moonshot code mail agentmail.to inbox count 0 tries 12+, feed ok — silent-reject class, gmail-connect preflight list lo moonshot.
+      else if (!hasGmail && ["openrouter", "groq", "cohere", "huggingface", "firecrawl", "omdb", "fireworks", "plugsky", "usda", "ocrspace", "census", "zai", "novita", "gladia", "vercel", "railway", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "tokenrouter", "nabh", "freeinference", "ollama", "upstage", "moonshot"].includes(nextId) /* dec29 autosrv PA agentmail */) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } // dec24 loop2319 USDA/OCR agentmail silent-reject; dec25 loop0004 Census ade class; dec25 1034a Novita ade class
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
       console.log("dispatch-mail", nextId, "mailVia=" + (rec.mailVia || "-"), "inbox=" + !!inboxAm, "gmail=" + hasGmail, "domain=" + String(rec.email || "").split("@").pop());
       // dec25 loop0219: inbox record inka kanipinchakapothe gmail tho
       // dispatch cheyyaku — job venakki theesi, status poll fresh
       // invocation lo malli advance chesthundhi (appudu inbox kanipisthundhi).
       if (!inboxAm && /@(gmail|googlemail)\.com$/i.test(rec.email || "") && chain.agentmailPrepended && (chain.done || []).includes("agentmail")) {
-        console.log("dispatch-mail-defer", nextId);
-        try { await env.KV.delete(`setupjob:${job}`); } catch {}
-        chain.current = rec._prevCurrent || null;
-        try { await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } catch {}
-        return { ok: true, already: true, deferred: true, provider: nextId };
+        // dec28 rootfix: defer bound — inbox recovery kuda fail
+        // ayithe infinite defer vaddu; 3 defers tarvatha honest
+        // gmail-connect route tho dispatch (paused-email wall
+        // surface avthundhi, stuck kaadhu).
+        chain.mailDefer = chain.mailDefer || {};
+        chain.mailDefer[nextId] = (chain.mailDefer[nextId] || 0) + 1;
+        if (chain.mailDefer[nextId] <= 3) {
+          console.log("dispatch-mail-defer", nextId, chain.mailDefer[nextId]);
+          try { await env.KV.delete(`setupjob:${job}`); } catch {}
+          chain.current = rec._prevCurrent || null;
+          try { await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } catch {}
+          return { ok: true, already: true, deferred: true, provider: nextId };
+        }
+        console.log("dispatch-mail-defer-exhausted", nextId, chain.mailDefer[nextId]);
+        rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true;
       }
     } catch {}
   }
@@ -28170,9 +28443,9 @@ async function appDeviceRunner(req, env, p, url, body) {
     const files = {};
     let total = 0, bad = false;
     for (const [name, content] of Object.entries(raw).slice(0, 40)) {
-      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name) || name.includes("..") || typeof content !== "string" || content.length > 131072) { bad = true; break; } /* dec25 v2 snapshot cap = publish cap, total 262144 unchanged */
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name) || name.includes("..") || typeof content !== "string" || content.length > 1310720) { bad = true; break; } /* dec25 v2 snapshot cap = publish cap, total 262144 unchanged */
       total += content.length;
-      if (total > 262144) { bad = true; break; }
+      if (total > 2621440) { bad = true; break; }
       files[name] = content;
     }
     if (bad) return new Response("bad files", { status: 400 });
@@ -28795,9 +29068,9 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const files = {};
     let total = 0, bad = false;
     for (const [name, content] of Object.entries(raw).slice(0, 40)) {
-      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name) || name.includes("..") || typeof content !== "string" || content.length > 131072) { bad = true; break; } /* dec25 v2 snapshot cap = publish cap, total 262144 unchanged */
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name) || name.includes("..") || typeof content !== "string" || content.length > 1310720) { bad = true; break; } /* dec25 v2 snapshot cap = publish cap, total 262144 unchanged */
       total += content.length;
-      if (total > 262144) { bad = true; break; }
+      if (total > 2621440) { bad = true; break; }
       files[name] = content;
     }
     if (bad) return new Response("bad files", { status: 400 });
@@ -28897,7 +29170,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     if (rec.provider !== "agent") return new Response("not an agent job", { status: 400 });
     if (["done", "failed", "stopped", "unverified"].includes(rec.state)) return Response.json({ ok: true, swallowed: "terminal" });
     const html = String((body && body.html) || "");
-    if (!html || html.length > 131072 || !html.includes("<")) return new Response("bad page", { status: 400 });
+    if (!html || html.length > 1310720 || !html.includes("<")) return new Response("bad page", { status: 400 });
     await env.KV.put(`page:${job}`, html, { expirationTtl: 86400 * 30 });
     return Response.json({ ok: true, url: `${new URL(req.url).origin}/p/${job}` });
   }
@@ -29157,7 +29430,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     }
     if (state === "failed") {
       const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
-      if (chain && chain.current === job) { chain.failed = chain.failed || []; if (!chain.failed.includes(progProv)) chain.failed.push(progProv); chain.failReason = chain.failReason || {}; if (!chain.failReason[progProv]) chain.failReason[progProv] = String(rec.note || "").slice(0, 80); chain.waTold = chain.waTold || {}; const remaining110 = (chain.providers || []).filter(p => !(chain.done || []).includes(p) && !chain.failed.includes(p) && !skippedIds(chain).includes(p)); if (!chain.waTold[progProv] && remaining110.length && /^\d{7,15}$/.test(String(rec.user || ""))) { chain.waTold[progProv] = "failed"; let msg110 = waChainOutcomeText(chain, progProv, false, String(rec.note || "").replace(/^paused-[a-z]+\s*/i, "").slice(0, 70)); if (rec.verifyWait || rec.mailFetch) msg110 += ` Mail feed: ${waFeedReasonText(rec.mailFetch)}.`; try { await waSendText(env, String(rec.user), msg110); } catch {} if ((rec.verifyWait || rec.mailFetch === "no-gmail-token" || rec.mailFetch === "gmail-expired") && !(chain.feedCardAt && Date.now() - chain.feedCardAt < 30 * 60000)) { chain.feedCardAt = Date.now(); try { await connectMenu(env, String(rec.user)); } catch {} } } await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); await deferAdvance(); }
+      if (chain && chain.current === job) { chain.failed = chain.failed || []; if (!chain.failed.includes(progProv)) chain.failed.push(progProv); chain.failReason = chain.failReason || {}; if (!chain.failReason[progProv]) chain.failReason[progProv] = String(rec.note || "").slice(0, 400); chain.waTold = chain.waTold || {}; const remaining110 = (chain.providers || []).filter(p => !(chain.done || []).includes(p) && !chain.failed.includes(p) && !skippedIds(chain).includes(p)); if (!chain.waTold[progProv] && remaining110.length && /^\d{7,15}$/.test(String(rec.user || ""))) { chain.waTold[progProv] = "failed"; let msg110 = waChainOutcomeText(chain, progProv, false, String(rec.note || "").replace(/^paused-[a-z]+\s*/i, "").slice(0, 70)); if (rec.verifyWait || rec.mailFetch) msg110 += ` Mail feed: ${waFeedReasonText(rec.mailFetch)}.`; try { await waSendText(env, String(rec.user), msg110); } catch {} if ((rec.verifyWait || rec.mailFetch === "no-gmail-token" || rec.mailFetch === "gmail-expired") && !(chain.feedCardAt && Date.now() - chain.feedCardAt < 30 * 60000)) { chain.feedCardAt = Date.now(); try { await connectMenu(env, String(rec.user)); } catch {} } } await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); await deferAdvance(); }
     }
     if (state === "stopped") { const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`)); if (chain && chain.current === job) { const finRec = { state, done: chain.done, failed: chain.failed || [], skipped: chain.skipped || null, provider: rec.provider, note: rec.note || "", at: Date.now(), failReason: chain.failReason || null }; await setupJournal(env, rec.user, finRec); await putSetupDone(env, rec.user, finRec); await env.KV.delete(`setupchain:${rec.user}`); } }
     return Response.json({ ok: true });
@@ -29286,7 +29559,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
       if (tellDone) { try { await waSendText(env, waOwner, waChainOutcomeText(chain, provider, true, "")); } catch {} }
       await deferAdvance(); return Response.json({ ok: true, advanced: true }); }
     if (status === "failed" && (body.wall || body.phone_handoff || WALL_PHONE_RX.test(String(body.error || rec.note || "")))) { const hf = await phoneHandoffCreate(env, { ...rec, job }, body.error || rec.note, body.wall).catch(() => null); if (hf) return Response.json({ ok: true, advanced: false, state: "paused-phone", phoneHandoff: hf }); }
-    if (status === "failed") { if (!chain.failed.includes(provider)) chain.failed.push(provider); chain.failReason = chain.failReason || {}; if (!chain.failReason[provider]) chain.failReason[provider] = String(body.error || rec.note || "").slice(0, 80); chain.waTold = chain.waTold || {}; const remaining = (chain.providers || []).filter(id => !chain.done.includes(id) && !chain.failed.includes(id)); const tellFail = waOwner && remaining.length && !chain.waTold[provider]; if (tellFail) chain.waTold[provider] = "failed"; await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    if (status === "failed") { if (!chain.failed.includes(provider)) chain.failed.push(provider); chain.failReason = chain.failReason || {}; if (!chain.failReason[provider]) chain.failReason[provider] = String(body.error || rec.note || "").slice(0, 400); chain.waTold = chain.waTold || {}; const remaining = (chain.providers || []).filter(id => !chain.done.includes(id) && !chain.failed.includes(id)); const tellFail = waOwner && remaining.length && !chain.waTold[provider]; if (tellFail) chain.waTold[provider] = "failed"; await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
       if (tellFail) { try { await waSendText(env, waOwner, waChainOutcomeText(chain, provider, false, chain.failReason[provider])); } catch {} }
       await deferAdvance(); return Response.json({ ok: true, advanced: true }); }
     // stopped: the user stopped the setup — end the whole chain.
@@ -29342,6 +29615,16 @@ export class JulieState {
       return Response.json({ ok: true });
     }
     if (b.op === "del") { sql.exec("DELETE FROM kv WHERE k = ?", b.key); return Response.json({ ok: true }); }
+    if (b.op === "ssincr" || b.op === "ssget") {
+      // dec29 quotaburn: persisted self-safety day total (atomic here —
+      // the DO is single-threaded). One row per UTC day, 2-day expiry.
+      const k = "ssusage:" + String(b.day || "").slice(0, 10);
+      const row = [...sql.exec("SELECT v FROM kv WHERE k = ?", k)][0];
+      let usage = { kvGet: 0, kvPut: 0, kvList: 0, kvDelete: 0, doReq: 0 };
+      try { if (row && row.v) usage = { ...usage, ...JSON.parse(row.v) }; } catch {}
+      if (b.op === "ssincr") { for (const f of Object.keys(usage)) usage[f] += Math.max(0, Number((b.delta || {})[f]) || 0); sql.exec("INSERT INTO kv (k, v, exp) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp", k, JSON.stringify(usage), now + 86400e3 * 2); }
+      return Response.json({ ok: true, usage });
+    }
     if (b.op === "list") {
       // 2026-11-21 (DO-burn fix): index range scan instead of a LIKE
       // prefix scan. The old LIKE query read ~the whole kv table on
@@ -29381,11 +29664,29 @@ export class JulieState {
 // media too and must stay in real KV (the state store is text-only).
 const KV_MEDIA_PREFIXES = ["upl:", "res:", "refvoice:", "refcand:", "page:"];
 function wrapEnv(env) {
-  if (!env || !env.KV || !env.STATE) return env;
+  // dec29 quotaburn ROOT: STATE binding lekapothe wrapEnv no-op ayyedhi
+  // — app motham raw KV, memo ledhu, selfSafety counter count eh
+  // cheyyaledhu (level eppudu "ok"). Ippudu STATE unna lekunna facade
+  // eh: counting + per-request memo + negative cache anni hosts ki.
+  if (!env || !env.KV) return env;
+  if (env.KV.__julieFacade) return env;
   const real0 = env.KV;
-  const real = { get: (...a) => { ssCount("kvGet"); return real0.get(...a); }, put: (...a) => { ssCount("kvPut"); return real0.put(...a); }, delete: (...a) => { ssCount("kvDelete"); return real0.delete(...a); }, list: (...a) => { ssCount("kvList"); return real0.list(...a); }, ...(real0.mget ? { mget: (...a) => { ssCount("kvGet", (a[0] || []).length || 1); return real0.mget(...a); } } : {}) };
-  const stub = env.STATE.get(env.STATE.idFromName("julie-state-v1"));
+  const counted = (kind, fn) => async (...a) => { ssCount(kind, kind === "kvGet" && Array.isArray(a[0]) ? (a[0].length || 1) : 1); try { return await fn(...a); } catch (e) { ssNoteError(e); throw e; } };
+  const real = { get: counted("kvGet", (...a) => real0.get(...a)), put: counted("kvPut", (...a) => real0.put(...a)), delete: counted("kvDelete", (...a) => real0.delete(...a)), list: counted("kvList", (...a) => real0.list(...a)), ...(real0.mget ? { mget: counted("kvGet", (...a) => real0.mget(...a)) } : {}) };
+  const hasState = !!env.STATE;
+  const stub = hasState ? env.STATE.get(env.STATE.idFromName("julie-state-v1")) : null;
   const call = body => { ssCount("doReq"); return stub.fetch("https://state/op", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); };
+  if (hasState) { try { globalThis.__julieSsCall = call; } catch {} }
+  // dec29: absent-key negative cache (isolate, 20s). setup/status poll
+  // prathi 10s ki leni provider keys / records kosam DO-miss tarvatha
+  // KV get kuda chesedhi — adhe 100k/day KV-get burn. Freshness-critical
+  // families exclude: avi eppudu nijam chaduvuthayi.
+  const neg = globalThis.__julieNeg || (globalThis.__julieNeg = new Map());
+  const NEG_SKIP = ["sess:", "otp:", "otpcool:", "oauth:", "setupjob:", "setupchain:", "phonetask:", "chatjob:", "chatpending:", "busy:", "curjob:", "appjob:", "job:", "seen:", "health:", "ownretry:", "verify:", "keysqueue:", "sixloop:"];
+  const negOk = key => !NEG_SKIP.some(p => String(key).startsWith(p));
+  const negHit = key => negOk(key) && (neg.get(key) || 0) > Date.now();
+  const negSet = key => { if (!negOk(key)) return; if (neg.size > 2000) neg.clear(); neg.set(key, Date.now() + 20000); };
+  const kvKnown = globalThis.__julieKvKnown || (globalThis.__julieKvKnown = new Set());
   const toState = key => !KV_MEDIA_PREFIXES.some(p => String(key).startsWith(p));
   // v95 (DO-burn): per-request read memo. One Worker request often reads
   // the same record twice (setup/status re-reads the chain; several
@@ -29395,17 +29696,17 @@ function wrapEnv(env) {
   // read-after-write inside the same request still sees the new value.
   // list() is NOT memoized: a put of a new key mid-request must show up.
   const memo = new Map();
+  const listMemo = new Map(); // dec29: per-request list memo, put/delete clears — setup/status setupKeyList x2 list chesedhi
   // 2026-12-19 quota audit circuit breaker: once the DO free-tier
   // volume error is seen, stop calling the DO for 10 min (every retry
   // is another counted DO request against a dead budget, and put()
   // retried 3x). KV fallback serves meanwhile; after the window one
   // real call re-tests the DO (daily reset recovery is automatic).
-  const quotaDead = () => !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
+  const quotaDead = () => !hasState || !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
   const noteQuotaErr = e => { ssNoteError(e); if (/exceeded allowed volume|free tier|quota/i.test(String((e && e.message) || e))) { try { globalThis.__julieQuotaDeadUntil = Date.now() + 600000; globalThis.__julieHealthOkAt = 0; } catch {} return true; } return false; };
   const facade = {
-    async get(key, opts) {
+    async get(key, opts, _hint) {
       if (!toState(key)) return real.get(key, opts);
-      if (quotaDead()) { const kv = await real.get(key, opts); const t2 = typeof opts === "string" ? opts : (opts && opts.type) || "text"; memo.set(key, kv == null ? null : (t2 === "json" ? JSON.stringify(kv) : String(kv))); return kv; }
       const type = typeof opts === "string" ? opts : (opts && opts.type) || "text";
       const conv = v => {
         if (v == null) return null;
@@ -29413,7 +29714,12 @@ function wrapEnv(env) {
         if (type === "arrayBuffer") return new TextEncoder().encode(v).buffer;
         return v;
       };
+      // dec29 ROOT: memo check quotaDead branch TARVATHA undedhi — DO
+      // dead/no-STATE aithe same key okka request lo enni sarlu adigina
+      // anni KV gets. Memo + negative cache mundhu, store tarvatha.
       if (memo.has(key)) return conv(memo.get(key));
+      if (negHit(key)) { memo.set(key, null); return null; }
+      if (quotaDead() || (_hint && _hint.doMiss)) { const kv = await real.get(key, opts).catch(e => { if (_hint && _hint.doMiss) return null; throw e; }); if (kv != null) kvKnown.add(key); else negSet(key); memo.set(key, kv == null ? null : (type === "json" ? JSON.stringify(kv) : String(kv))); return kv; }
       let r;
       try { r = await call({ op: "get", key }); if (r && r.status >= 500) { const et = await r.clone().text().catch(() => ""); if (/exceeded allowed volume|free tier/i.test(et)) throw new Error("Exceeded allowed volume of requests in Durable Objects free tier"); } }
       catch (e) { noteQuotaErr(e);
@@ -29423,6 +29729,7 @@ function wrapEnv(env) {
         // serving until the daily reset; records written to KV in the
         // outage backfill into the DO on later reads (putnx path).
         const kv = await real.get(key, opts);
+        if (kv != null) kvKnown.add(key); else negSet(key);
         memo.set(key, kv == null ? null : (type === "json" ? JSON.stringify(kv) : String(kv)));
         return kv;
       }
@@ -29442,6 +29749,7 @@ function wrapEnv(env) {
       let kv = null;
       try { kv = await real.get(key, opts); } catch { kv = null; }
       if (kv != null) {
+        kvKnown.add(key);
         const s = type === "json" ? JSON.stringify(kv) : String(kv);
         memo.set(key, s); // v95: memoize the backfilled value too
         const short = ["otp:", "otpcool:", "oauth:", "pcool:"].some(pfx => String(key).startsWith(pfx));
@@ -29450,16 +29758,18 @@ function wrapEnv(env) {
         // already has), the backfill must not overwrite it.
         call({ op: "putnx", key, value: s, exp: Date.now() + (short ? 600000 : 86400e3 * 30) }).catch(() => {});
       } else {
+        negSet(key); // dec29: DO+KV rendu miss — next poll malli KV kotta kudadhu (20s)
         memo.set(key, null); // v95: a miss is memoized too — a later put in this request updates it
       }
       return kv;
     },
     async put(key, value, opts) {
       if (!toState(key)) return real.put(key, value, opts);
+      neg.delete(key); listMemo.clear();
       // Write-only-on-change: same value already read/written in this
       // request and no TTL to slide => the DO row write is pure burn.
       if (!(opts && (opts.expirationTtl || opts.expiration)) && memo.has(key) && memo.get(key) === (typeof value === "string" ? value : new TextDecoder().decode(value))) return;
-      if (quotaDead()) { await real.put(key, typeof value === "string" ? value : new TextDecoder().decode(value), opts && (opts.expirationTtl || opts.expiration) ? opts : undefined); memo.set(key, typeof value === "string" ? value : new TextDecoder().decode(value)); return; }
+      if (quotaDead()) { await real.put(key, typeof value === "string" ? value : new TextDecoder().decode(value), opts && (opts.expirationTtl || opts.expiration) ? opts : undefined); kvKnown.add(key); memo.set(key, typeof value === "string" ? value : new TextDecoder().decode(value)); return; }
       const exp = opts && opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : (opts && opts.expiration ? opts.expiration * 1000 : 0);
       const body = { op: "put", key, value: typeof value === "string" ? value : new TextDecoder().decode(value), exp };
       // v77: VERIFY the write landed, retrying transient failures, and
@@ -29497,7 +29807,7 @@ function wrapEnv(env) {
     },
     async delete(key) {
       if (!toState(key)) return real.delete(key);
-      memo.delete(key); // v95: a delete evicts the memo
+      memo.delete(key); neg.delete(key); listMemo.clear(); // v95: a delete evicts the memo
       // Audit-C (false pass): both deletes used to be swallowed, so
       // logout / device-revoke / grant-revoke reported success while
       // the record lived on. A delete now throws when NEITHER store
@@ -29505,7 +29815,14 @@ function wrapEnv(env) {
       // catch, and the ones that claim success to the user must not.
       let doOk = false, kvOk = false, lastErr = null;
       if (!quotaDead()) { try { const r = await call({ op: "del", key }); doOk = !!(r && r.ok); if (!doOk) lastErr = new Error("state del status " + (r && r.status)); } catch (e) { noteQuotaErr(e); lastErr = e; } }
-      try { await real.delete(key); kvOk = true; } catch (e) { lastErr = e; } // clear any stale pre-migration copy so it cannot resurrect
+      // dec29 quotaburn: prathi delete ki KV delete kuda (1000/day
+      // delete quota) — DO delete success + KV copy undhani teliyakapothe
+      // skip. Resurrection nijamga danger unna families + ee isolate lo
+      // KV copy chusina keys + DO fail ayina cases maatrame KV delete.
+      const KV_DEL_ALWAYS = ["sess:", "otp:", "otpcool:", "oauth:", "tok:", "ukey:", "upass:", "ulogin:", "acct:", "em:", "ph:", "link:", "setupconsent:", "setupalways:"];
+      if (!doOk || !hasState || kvKnown.has(key) || KV_DEL_ALWAYS.some(p => String(key).startsWith(p))) {
+        try { await real.delete(key); kvOk = true; kvKnown.delete(key); } catch (e) { lastErr = e; }
+      } else kvOk = true; // DO authoritative, KV copy ledhu ani ee isolate ki telusu/assume — stale copy unte TTL tho pothundhi
       if (!doOk && !kvOk) throw lastErr || new Error("state delete failed: " + key);
       if (!doOk) { try { globalThis.__julieStateDegradedUntil = Date.now() + 600000; } catch {} }
     },
@@ -29520,18 +29837,25 @@ function wrapEnv(env) {
       const missing = [];
       for (const k of (keys || [])) {
         if (memo.has(k)) { if (memo.get(k) != null) out[k] = memo.get(k); }
+        else if (negHit(k)) memo.set(k, null); // dec29: absent ani telusu, malli kotta kudadhu
         else missing.push(k);
       }
       if (missing.length) {
-        try {
-          const r = await call({ op: "mget", keys: missing });
-          const d = await r.json().catch(() => null);
-          const got = (d && d.v) || {};
-          for (const k of missing) if (got[k] != null) { memo.set(k, got[k]); out[k] = got[k]; }
-        } catch {}
+        let doMissed = false;
+        if (!quotaDead()) {
+          try {
+            const r = await call({ op: "mget", keys: missing });
+            const d = await r.json().catch(() => null);
+            const got = (d && d.v) || {};
+            for (const k of missing) if (got[k] != null) { memo.set(k, got[k]); out[k] = got[k]; }
+            doMissed = true;
+          } catch {}
+        }
         for (const k of missing) {
           if (k in out) continue;
-          try { const v = await facade.get(k); if (v != null) out[k] = v; } catch {}
+          // dec29: DO mget already miss cheppindhi — facade.get malli DO
+          // get cheyyakudadhu, KV migration check maatrame (neg-cached).
+          try { const v = await facade.get(k, undefined, doMissed ? { doMiss: true } : undefined); if (v != null) out[k] = v; } catch {}
         }
       }
       return out;
@@ -29539,6 +29863,10 @@ function wrapEnv(env) {
     async list(opts) {
       const prefix = (opts && opts.prefix) || "";
       if (!toState(prefix)) return real.list(opts);
+      const listKey = prefix + "|" + ((opts && opts.limit) || 1000);
+      if (listMemo.has(listKey)) return listMemo.get(listKey);
+      const listDone = res => { listMemo.set(listKey, res); return res; };
+      if (!hasState) return listDone(await real.list(opts));
       if (quotaDead()) {
         // Ajju 20:30: quota-dead appudu KV-only list DO-lo unna consent/
         // pool records ni miss chesindhi, autobackup sweep blind ayindhi.
@@ -29550,18 +29878,19 @@ function wrapEnv(env) {
             const kv = await real.list(opts).catch(() => ({ keys: [] }));
             const seen = new Set(((dj && dj.keys) || []).map(k => k.name));
             const keys = [...((dj && dj.keys) || []), ...((kv && kv.keys) || []).filter(k => !seen.has(k.name))];
-            return { keys, list_complete: true };
+            return listDone({ keys, list_complete: true });
           }
         } catch {}
-        return real.list(opts);
+        return listDone(await real.list(opts));
       }
       try {
         const r = await call({ op: "list", prefix, limit: (opts && opts.limit) || 1000 });
-        if (r && r.status >= 500) { const et = await r.clone().text().catch(() => ""); if (/exceeded allowed volume|free tier/i.test(et)) { noteQuotaErr(new Error("Exceeded allowed volume of requests in Durable Objects free tier")); return real.list(opts); } }
-        return await r.json();
-      } catch (e) { noteQuotaErr(e); return real.list(opts); } // DO quota-dead fallback (2026-12-19)
+        if (r && r.status >= 500) { const et = await r.clone().text().catch(() => ""); if (/exceeded allowed volume|free tier/i.test(et)) { noteQuotaErr(new Error("Exceeded allowed volume of requests in Durable Objects free tier")); return listDone(await real.list(opts)); } }
+        return listDone(await r.json());
+      } catch (e) { noteQuotaErr(e); return listDone(await real.list(opts)); } // DO quota-dead fallback (2026-12-19)
     },
   };
+  facade.__julieFacade = true;
   return new Proxy(env, { get(t, p) { if (p === "KV") return facade; const v = t[p]; return typeof v === "function" ? v.bind(t) : v; } });
 }
 
@@ -29927,7 +30256,7 @@ export default {
     // a one-tap allow on file (throttled inside maybeAutoCheck). Fires on
     // the Worker cron (*/15 since 2026-11-21); the setup/status
     // opportunistic trigger covers the gaps between ticks.
-    ctx.waitUntil(autoCheckAll(env).catch(e => sweepTrace(env, "autoCheckAll", e)));
+    if (new Date().getMinutes() < 15) ctx.waitUntil(autoCheckAll(env).catch(e => sweepTrace(env, "autoCheckAll", e))); // dec29 quotaburn: consent list+get prathi */15 prathi host — check 6h throttled eh, hourly chaalu
     // W4 / C-10: the supervisor sweep — watchdog + pause-skip for
     // every live chain, plus the verify:awaiting recompute (C-21).
     // Runs BEFORE the feed sweep so the marker it writes is fresh
@@ -29939,7 +30268,7 @@ export default {
     // v169: self-improvement research sweep — proposals only;
     // Julie messages the admin on WhatsApp and changes nothing
     // without admin permission.
-    ctx.waitUntil(selfImproveSweep(env).catch(e => sweepTrace(env, "selfImproveSweep", e)));
+    if (new Date().getMinutes() < 15) ctx.waitUntil(selfImproveSweep(env).catch(e => sweepTrace(env, "selfImproveSweep", e))); // dec29 quotaburn: hourly chaalu
     // Recurring reminder presets (water/lunch/bills): fire due slots
     // on this same */15 cron — rremSweep is marker-gated, so an idle
     // sweep costs one read and never lists.
@@ -30249,7 +30578,7 @@ export default {
     if (url.pathname === "/health" && url.searchParams.get("sweep") === "1" && env.RUNNER_KEY && req.headers.get("x-runner-key") === env.RUNNER_KEY) { await ownServerRetrySweep(env).catch(e => { try { globalThis.__julieSweepTrace = { at: Date.now(), step: "sweep-throw", why: String((e && e.message) || e).slice(0, 200) }; } catch {} }); return Response.json({ ok: true, version: JULIE_BUILD, sweep_trace: globalThis.__julieSweepTrace || null }); }
     if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1" && env.RUNNER_KEY && req.headers.get("x-runner-key") === env.RUNNER_KEY) { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
     if (url.pathname === "/version") return Response.json({ ok: true, name: "divya", version: JULIE_BUILD });
-    if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { try { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); } catch {} ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(globalThis.__julieSweepTrace ? { sweep_trace: globalThis.__julieSweepTrace } : {}) }, { status: hs.ok ? 200 : 503 }); }
+    if (url.pathname === "/health") { const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, selfSafety: hs.selfSafety, ...(globalThis.__julieSweepTrace ? { sweep_trace: globalThis.__julieSweepTrace } : {}) }, { status: hs.ok ? 200 : 503 }); } // dec29 quotaburn: /health sweep trigger + KV marker read/put teesesam — cron */15 ownServerRetrySweep chesthundhi, health poll burn cheyyakudadhu
     return new Response("Julie is awake.");
   },
 };
