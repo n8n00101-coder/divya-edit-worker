@@ -1,0 +1,192 @@
+{
+ "created": "2026-12-30",
+ "gaps": [
+  "exact named car (Toyota Corolla) CC0: none verified - blueprint trace or generic sedan honest label",
+  "exact Burj Khalifa CC0: none verified - own design model in size-frames-v3/burj-fix",
+  "exact blue whale CC0: not verified - reference procedure model",
+  "engine internals / stadium exact: gap - teardown/modular build",
+  "Kenney Car Kit local download: stale direct link returned HTML 2026-12-30, fetch via pack page"
+ ],
+ "library": "free-asset-library",
+ "proof": "starter_proof.jpg",
+ "rule": "library first, scratch last; license check compulsory; blind-spot QC gates apply",
+ "sources": [
+  {
+   "categories": [
+    "props",
+    "furniture",
+    "nature",
+    "materials",
+    "hdri"
+   ],
+   "fetch": "https://api.polyhaven.com (no key, send User-Agent)",
+   "license": "CC0",
+   "name": "Poly Haven",
+   "signup": false,
+   "url": "https://polyhaven.com"
+  },
+  {
+   "categories": [
+    "materials",
+    "hdri",
+    "decals"
+   ],
+   "fetch": "site/API direct zip",
+   "license": "CC0",
+   "name": "ambientCG",
+   "signup": false,
+   "url": "https://ambientcg.com"
+  },
+  {
+   "categories": [
+    "vehicles",
+    "buildings",
+    "house",
+    "nature",
+    "train",
+    "space",
+    "characters"
+   ],
+   "fetch": "pack page Download, continue without donating",
+   "license": "CC0",
+   "name": "Kenney",
+   "signup": false,
+   "url": "https://kenney.nl/assets"
+  },
+  {
+   "categories": [
+    "animals",
+    "characters",
+    "buildings",
+    "vehicles",
+    "nature"
+   ],
+   "fetch": "pack page / itch.io",
+   "license": "CC0 most packs, some QAL - check pack page, hold QAL",
+   "name": "Quaternius",
+   "signup": false,
+   "url": "https://quaternius.com"
+  },
+  {
+   "categories": [
+    "human"
+   ],
+   "fetch": "GitHub raw",
+   "license": "assets CC0, code AGPL do not copy code",
+   "name": "MakeHuman",
+   "signup": false,
+   "url": "https://github.com/makehumancommunity/makehuman"
+  },
+  {
+   "categories": [
+    "space",
+    "spacecraft",
+    "planets"
+   ],
+   "fetch": "site / GitHub nasa/NASA-3D-Resources",
+   "license": "public domain US gov, no logo/endorsement",
+   "name": "NASA 3D Resources",
+   "signup": false,
+   "url": "https://science.nasa.gov/3d-resources/"
+  },
+  {
+   "categories": [
+    "animals",
+    "fossils",
+    "aircraft",
+    "museum"
+   ],
+   "fetch": "portal / 3d.si.edu Voyager",
+   "license": "CC0 marked items only",
+   "name": "Smithsonian Open Access",
+   "signup": false,
+   "url": "https://www.si.edu/openaccess"
+  },
+  {
+   "categories": [
+    "props",
+    "variety"
+   ],
+   "fetch": "asset page direct",
+   "license": "per-asset, prefer CC0 only",
+   "name": "OpenGameArt",
+   "signup": false,
+   "url": "https://opengameart.org"
+  },
+  {
+   "categories": [
+    "variety"
+   ],
+   "fetch": "HOLD - account required",
+   "license": "per-model CC",
+   "name": "Sketchfab",
+   "signup": true,
+   "url": "https://sketchfab.com"
+  },
+  {
+   "categories": [
+    "models",
+    "materials",
+    "hdri"
+   ],
+   "fetch": "Blender add-on free selection, paid hold",
+   "license": "Royalty Free or CC0 per asset, free selection only",
+   "name": "Blendkit",
+   "signup": false,
+   "url": "https://blendkit.com"
+  }
+ ],
+ "starter_pack": [
+  {
+   "blender_test": "pass 2026-12-30",
+   "category": "human",
+   "license": "CC0",
+   "local_path": "starter/human/makehuman_base.obj",
+   "name": "MakeHuman base human",
+   "scale_notes": "raw height 16.946 units, scale 0.1 = 1.69m, adjust to 1.75m",
+   "source": "https://github.com/makehumancommunity/makehuman"
+  },
+  {
+   "blender_test": "pass 2026-12-30",
+   "category": "props",
+   "license": "CC0",
+   "local_path": "starter/props/WoodenChair_01/WoodenChair_01_1k.gltf",
+   "name": "WoodenChair_01",
+   "scale_notes": "0.688x0.658x2.274 m tall gothic chair",
+   "source": "https://polyhaven.com/a/WoodenChair_01"
+  },
+  {
+   "blender_test": "pass 2026-12-30",
+   "category": "nature",
+   "license": "CC0",
+   "local_path": "starter/nature/boulder_01/boulder_01_1k.gltf",
+   "name": "boulder_01",
+   "scale_notes": "1.272x1.83x1.004 m",
+   "source": "https://polyhaven.com/a/boulder_01"
+  },
+  {
+   "blender_test": "downloaded, hdr file present",
+   "category": "hdri",
+   "license": "CC0",
+   "local_path": "starter/hdri/kloppenheim_06_1k.hdr",
+   "name": "kloppenheim_06 HDRI 1k",
+   "scale_notes": "world lighting",
+   "source": "https://polyhaven.com/a/kloppenheim_06"
+  }
+ ],
+ "wired": "2026-12-30 teardownwire: copied from ~/workspace/asset-library/index.json; runner teardown engine reads this first (library first, scratch last)",
+ "local_assets": [
+  {
+   "file": "navy-sailor-character.glb",
+   "license": "see CREDITS.md"
+  },
+  {
+   "file": "pirate-captain-character.glb",
+   "license": "see CREDITS.md"
+  },
+  {
+   "file": "wooden-sailing-galleon.glb",
+   "license": "see CREDITS.md"
+  }
+ ]
+}

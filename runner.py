@@ -802,6 +802,22 @@ async def realmodel_job(j, wa, note):
                       "characters static (rig ledhu).")
 
 async def samecode_job(j, wa, note):
+    # dec26 dory-v2: the sandbox holds segment/silent intermediates
+    # (100s of MB) — left behind, repeat jobs filled the 512MB
+    # /tmp tmpfs and the next render died "No space left on
+    # device" (builder SQLITE_FULL too). Always remove it; the
+    # delivered mp4 is already uploaded by then, and the failure
+    # tail is printed before cleanup.
+    try:
+        await _samecode_job_run(j, wa, note)
+    finally:
+        import shutil
+        wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"),
+                          f"samecode_{JOB}")
+        shutil.rmtree(wd, ignore_errors=True)
+
+
+async def _samecode_job_run(j, wa, note):
     """Same-code order (Ajju Dec 21): user attached code zip + run
     as-is. Download staged bundle, safe-extract, static-scan
     (network exfil / secrets / shell abuse rejected; PIL/numpy/
@@ -871,6 +887,31 @@ async def samecode_job(j, wa, note):
             pass
 
 
+async def teardown_job(j, wa, note):
+    """Teardown/size order (2026-12-30): dispatch BEFORE templates/
+    generic create. Builds manifest + validates gates in code
+    (engines/teardown_dispatch). Fail-closed with exact blocked
+    legs — never falls through to generic create, never fakes a
+    video. Render engine plugs in only when validation passes."""
+    import json as _json
+    from engines.teardown_dispatch import build_manifest, validate_manifest
+    wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"),
+                      f"teardown_{JOB}")
+    os.makedirs(wd, exist_ok=True)
+    manifest = build_manifest(j.get("brief") or "")
+    with open(os.path.join(wd, "manifest.json"), "w") as f:
+        _json.dump(manifest, f, indent=1)
+    problems = validate_manifest(manifest)
+    print("teardown manifest heroes",
+          [h["name"] for h in manifest["heroes"]],
+          "blockers", len(problems), flush=True)
+    if problems:
+        app_state("failed", "Size/teardown video inka ready kaadhu — "
+                  + "; ".join(problems[:4])[:260])
+        return
+    app_state("failed", "Teardown gates pass ayyayi kaani render engine "
+              "inka wire kaaledhu — fake video ivvanu.")
+
 async def _run_job(j):
     import whatsapp as wa, autoedit  # import after env is set (config reads env)
     to = j["to"]
@@ -911,6 +952,10 @@ async def _run_job(j):
             return await samecode_job(j, wa, note)
         if j.get("mode") == "create" and "REALMODEL:on" in str(j.get("brief") or ""):
             return await realmodel_job(j, wa, note)
+        if j.get("mode") == "create" and __import__(
+                "engines.teardown_dispatch", fromlist=["x"]
+                ).is_teardown_order(j.get("brief") or ""):
+            return await teardown_job(j, wa, note)
         if j.get("mode") == "create" and "TEMPLATES:on" in str(j.get("brief") or ""):
             return await template_job(j, wa, note)
         if j.get("mode") == "create":
@@ -1110,9 +1155,22 @@ def fit_size(path, limit_mb):
     dur = float(_j.loads(subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", path], capture_output=True, text=True).stdout)["format"]["duration"])
     kbps = max(250, int(limit_mb * 8000 * 0.92 / max(dur, 1)) - 96)
     out = path.replace(".mp4", f"_{int(limit_mb)}mb.mp4")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-c:v", "libx264", "-preset", "veryfast",
-                    "-b:v", f"{kbps}k", "-maxrate", f"{int(kbps*1.2)}k", "-bufsize", f"{kbps*2}k", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out], check=True)
-    return out
+    # dec26 ling33: uncapped x264 threads at 1080x1920 OOM-SIGKILLed
+    # the fit encode under parallel load and crashed the whole job
+    # after a successful render. Cap threads, retry leaner once,
+    # and fall back to the original file rather than losing a
+    # finished render to a size-fit failure.
+    for threads, preset in (("2", "veryfast"), ("1", "ultrafast")):
+        try:
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-c:v", "libx264", "-preset", preset,
+                            "-threads", threads,
+                            "-b:v", f"{kbps}k", "-maxrate", f"{int(kbps*1.2)}k", "-bufsize", f"{kbps*2}k", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out], check=True)
+            if os.path.exists(out) and os.path.getsize(out) > 100000:
+                return out
+        except Exception as e:
+            print(f"fit_size {preset}/t{threads} fail: {e}", flush=True)
+    print("fit_size: delivering original (fit encode failed)", flush=True)
+    return path
 
 
 # R26: Tab's 8-step editing method as a checklist, applied to every edit job

@@ -1037,6 +1037,17 @@ def resolve_render_config(spec, kind="short"):
                          "captions", "music", "thumbnail",
                          "voiceover", "voice over", "voice"):
             continue
+        # dec30: same class, phrase form — the LLM extractor filed
+        # voice "voice-over needed" for an A-to-Z order listing
+        # "Script, voice, captions, edit motham nuvve cheyu" and the
+        # job died upfront (live jobs 1c104799/d953784b, brain:none
+        # deterministic brief). Generic task phrases ("Julie
+        # voice-over", "voice kavali", "voice-over needed") name no
+        # voice; only a real name/id/language/gender ask stops here.
+        if re.fullmatch(r"(?:julie\s+)?(?:voice[-\s]?over|voice)"
+                        r"(?:\s+(?:needed|kavali|undali|cheyu|pettu))?",
+                        v.strip().lower()):
+            continue
         if v:
             raise SpecImpossible(r["id"],
                                  f"voice '{v}' is not a voice the engine has",
