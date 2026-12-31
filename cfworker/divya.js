@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-5"; // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-6"; // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -30405,7 +30405,7 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   // GOOGLE_CLIENT_ID/SECRET -> connect/link "Inka setup lo undi" on
   // backup-4/own-test, so Gmail verification grant could never land
   // while primary KV-dead. Seed Google OAuth config too.
-  for (const name of ["OWNERS", "FRIENDS", "PHONE_ID", "WA_TOKEN", "VERIFY_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CC_BRIDGE_KEY", "LINGER_BRIDGE_KEY"]) { // dec25: bridge keys seed kaakapothe primary KV-dead appudu ccpull backup meedha 403, WhatsApp Claude aagipothundhi
+  for (const name of ["OWNERS", "OWNER_EMAILS", "FRIENDS", "PHONE_ID", "WA_TOKEN", "VERIFY_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CC_BRIDGE_KEY", "LINGER_BRIDGE_KEY"]) { // dec25: bridge keys seed kaakapothe primary KV-dead appudu ccpull backup meedha 403, WhatsApp Claude aagipothundhi
     if (env[name]) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name, type: "secret_text", text: env[name] }).catch(() => null);
   }
   let seeded = false;
@@ -30533,10 +30533,12 @@ async function ownServerRetrySweep(env) {
         try {
           const chain0 = parseRec(await env.KV.get(`setupchain:${n}`));
           const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`)) : null;
-          if (cj0 && ["queued", "running", "paused"].includes(cj0.state)) {
-            // speckit-5: chain-live silent gate — stuck paused chain
-            // self-update ni eppatiki aapedhi, reason kanipinchedhi
-            // kaadhu. Ippudu trace + dbg, next tick malli check.
+          if (cj0 && ["queued", "running"].includes(cj0.state)) {
+            // speckit-6: paused chain self-update ni aapadhu — paused
+            // ante email/mini kosam wait, kottha code eh aa wall fix
+            // avvochu; gate unte backup old code lone nilichipothundhi
+            // (Jan1 02:30 tick speckit-5 pick avvaledhu root candidate).
+            // Queued/running maatrame block (live pani disturb vaddu).
             sweepDbg = "chain-live-skip-update-" + cj0.state;
             trace("chain-live", cj0.state + " job=" + String(chain0.current || "").slice(0, 40));
             await dbg(sweepDbg);
