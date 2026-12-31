@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-16"; // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-17"; // phonetask scan parity: dedupe/control/cleanup/own-server paths kuda phoneTaskScan 200 (speckit-11 claim/status maatrame, migilina limit20/50 window lo live task miss -> duplicates/stale paused) (jan1) // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -5615,7 +5615,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "training/feed" && req.method === "GET") { const r = await trainFeedHandler(env, u); return appJson(req, r, r.ok ? 200 : 403); }
   if (p === "learn/video" && req.method === "POST") { const r = await videoLearnExtract(env, u, body, lang); return appJson(req, r, r.ok ? 200 : (r.error === "cap" || r.error === "too_fast" ? 429 : r.error === "bad_frames" || r.error === "bad_image" ? 400 : 503)); }
   if (p === "learn/video/task" && req.method === "POST") { const t = await videoLearnTaskCreate(env, u.n, (body && body.steps) || [], (body && body.source) || ""); if (!t) return appJson(req, { ok: false, error: "bad_steps" }, 400); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); }
-  if (p === "learn/video/task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await videoLearnTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "video-learn") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 50 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && t.kind === "video-learn") tasks.push(t); } } catch {} tasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[tasks.length - 1] || null; return appJson(req, { ok: true, task: videoLearnTaskPublic(active) }); }
+  if (p === "learn/video/task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await videoLearnTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "video-learn") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); } let tasks = []; try { tasks = (await phoneTaskScan(env, u.n, 200)).filter(t => t && t.id && t.kind === "video-learn"); } catch {} /* jan1 speckit-17 scan parity */ tasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[tasks.length - 1] || null; return appJson(req, { ok: true, task: videoLearnTaskPublic(active) }); }
   if (p === "learn/video/task/step" && req.method === "POST") { const r = await videoLearnTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "learn/video/task/result" && req.method === "POST") { const r = await videoLearnTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
   // CHAT phone task (Ajju 2026-12-08): a multi-step phone request from
@@ -19846,8 +19846,7 @@ async function miniControlReply(env, u, raw, lang) {
   const en = lang === "en";
   let tasks = [];
   try {
-    const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 50 });
-    for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.kind === "chat") tasks.push(t); }
+    for (const t of await phoneTaskScan(env, u.n, 200)) { if (t && t.kind === "chat") tasks.push(t); } // jan1 speckit-17: limit50 window bayata live task unte stop/pause/resume miss ayyedhi
   } catch {}
   tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const live = tasks.find(t => ["queued", "running", "paused"].includes(t.state));
@@ -20458,8 +20457,7 @@ async function acctTestReply(env, u, raw, lang) {
   // mini: latest phonetask record + screen-task pending, read-only.
   let tasks = [];
   try {
-    const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 });
-    for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name).catch(() => null)); if (t && t.id) tasks.push(t); }
+    for (const t of await phoneTaskScan(env, u.n, 200)) { if (t && t.id) tasks.push(t); } // jan1 speckit-17 scan parity
   } catch {}
   tasks.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
   const last = tasks[0] || null;
@@ -26735,7 +26733,7 @@ async function appSixServers(req, env, u, p, body, lang, url) {
     // No id: the latest non-terminal task (the app polls this while a
     // loop is running, to find the phone task the loop created).
     let tasks = [];
-    try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id) tasks.push(t); } } catch {} // quota audit: mget batch
+    try { tasks = await phoneTaskScan(env, u.n, 200); } catch {} // jan1 speckit-17: limit20 window lo app poll active cf task ni choodaledhu (speckit-11 claim fix ee copy ki raaledhu)
     tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null;
     return appJson(req, { ok: true, task: sixPhoneTaskPublic(active) });
@@ -26811,8 +26809,7 @@ async function ownServerPhoneTaskCreate(env, u, email, serverName) {
   { const pt0 = await ownServerTaskGet(env, u.n).catch(() => null);
     if (pt0 && pt0.state !== "done" && pt0.state !== "failed" && (Date.now() - (pt0.updatedAt || pt0.createdAt || 0) < 6 * 3600e3 || pt0.step === "ask_human")) return pt0; }
   try {
-    const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 });
-    for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.kind === "cf-own-server" && t.state !== "done" && t.state !== "failed") { if (Date.now() - (t.updatedAt || t.createdAt || 0) < 6 * 3600e3 || t.step === "ask_human") return t; t.state = "failed"; t.failReason = "stuck timeout — superseded by a fresh order"; await sixPhoneTaskPut(env, u.n, t).catch(() => {}); } } // Audit-C: a dead task is not "already running"
+    for (const t of await phoneTaskScan(env, u.n, 200)) { if (t && t.kind === "cf-own-server" && t.state !== "done" && t.state !== "failed") { if (Date.now() - (t.updatedAt || t.createdAt || 0) < 6 * 3600e3 || t.step === "ask_human") return t; t.state = "failed"; t.failReason = "stuck timeout — superseded by a fresh order"; await sixPhoneTaskPut(env, u.n, t).catch(() => {}); } } // Audit-C: a dead task is not "already running"
   } catch {}
   const t = { id: sixPhoneTaskId(), kind: "cf-own-server", label: "cf-own-server", accountIdx: -1,accountId: "own", sub, email: creds.email, credSource: creds.source, state: "queued", step: "", steps: [], failReason: "", executor: "mini", waitingReason: "waiting-for-mini-executor", createdAt: Date.now(), updatedAt: Date.now() }; // dec21 serverfix: executor named on the record — queued mini work is never an anonymous stall
   await env.KV.put(`phonetask:${u.n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 });
@@ -27055,15 +27052,14 @@ async function chatPhoneTaskCreate(env, n, goal, extra) {
   // Groq keys task, queue stalled forever) and creating a keys
   // task supersedes nothing — the driver takes the oldest active.
   try {
-    const l = await env.KV.list({ prefix: `phonetask:${n}:`, limit: 50 });
+    const existingTasks = await phoneTaskScan(env, n, 200); // jan1 speckit-17: limit50 window bayata live paused task unte dedupe miss, duplicates malli (dec30 dedupefix root)
     // dec30 dedupefix-1: paused-email:plugsky duplicates perigayi
     // (poll2:4 poll3:10) — heartbeat write coalesce valla
     // rec.miniPauseKind save avvakunda prathi paused heartbeat
     // kottha task create chesedhi. Same provider+label live task
     // unte adhe return cheyu, kotthadhi create cheyyaku.
     const wantLabel = extra && extra.keysProvider ? String(extra.label || ("keys:" + String(extra.keysProvider))).slice(0, 80) : "";
-    for (const k of (l.keys || [])) {
-      const t = parseRec(await env.KV.get(k.name));
+    for (const t of existingTasks) {
       if (wantLabel && t && t.kind === "chat" && t.keysProvider === String(extra.keysProvider) && t.state !== "done" && t.state !== "failed") return t; // dec30 keysroot: label namespace split valla keys:X + paused-*:X duplicate live tasks — provider okkate dedupe
       if (t && t.kind === "chat" && !t.keysProvider && !(extra && extra.keysProvider) && t.state !== "done" && t.state !== "failed") { t.state = "failed"; t.failReason = "superseded by a new request"; t.driver = ""; t.driverAt = 0; await sixPhoneTaskPut(env, n, t); }
     }
@@ -29917,7 +29913,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     if (state === "done") {
       // dec30 keysroot: provider done ayina paused-*:provider mini task
       // queued lone undipoyindhi (PA 12:49) — cleanup cheyu.
-      try { const lpt = await env.KV.list({ prefix: `phonetask:${rec.user}:`, limit: 50 }); for (const k of (lpt.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.keysProvider === progProv && t.state !== "done" && t.state !== "failed") { t.state = "done"; t.failReason = ""; t.updatedAt = Date.now(); await sixPhoneTaskPut(env, rec.user, t).catch(() => {}); } } } catch {}
+      try { for (const t of await phoneTaskScan(env, rec.user, 200)) { if (t && t.keysProvider === progProv && t.state !== "done" && t.state !== "failed") { t.state = "done"; t.failReason = ""; t.updatedAt = Date.now(); await sixPhoneTaskPut(env, rec.user, t).catch(() => {}); } } } catch {}
       const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
       // v110: the per-provider ✓ line is sent HERE. setup.py posts the
       // terminal progress event FIRST (v104 silent-death fix) and

@@ -16,7 +16,7 @@ const src = fs.readFileSync(path.join(HERE, "divya.js"), "utf8");
 let pass = 0, fail = 0;
 const T = (label, cond) => { console.log((cond ? "PASS " : "FAIL ") + label); cond ? pass++ : fail++; };
 
-T("build speckit-16", src.includes('JULIE_BUILD = "2027-01-01-speckit-16"'));
+T("build speckit-17 (speckit-16 fix land owed)", src.includes("2027-01-01-speckit-17"));
 
 // 1) oauth block: state delete exchange success tharvatha maatrame
 const oauthStart = src.indexOf("async function oauthRoutes");
