@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-14"; // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-15"; // openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -12443,7 +12443,7 @@ async function openRouterCallbackPage(req, env, url) {
   let res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 }));
   for (let i = 0; i < 2 && !res.ok; i++) { await new Promise(rs => setTimeout(rs, 4000)); res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 })); } // dec25 ela: fresh key propagation 401 — retest lekunda ok:false lone undipoyedhi
   await storeKey(env, rec.user, "openrouter", j.key, res.ok ? { ...res, source: "divya" } : { who: "OpenRouter", ok: false, source: "divya" });
-  if (res.ok) await settleChainKey(env, rec.user, "openrouter").catch(() => false);
+  await settleChainKey(env, rec.user, "openrouter").catch(() => false); // jan1 speckit-15: verify propagation fail ayina settle attempt tappakunda — settleChainKey storedModelKeyCheck tho live-probe chesthundhi, res.ok gate unte sealed-valid key chain current lone aagipothundhi, retest path ledhu
   const local = /127\.0\.0\.1|localhost/.test(url.origin);
   if (local) return page(res.ok ? "OpenRouter connect ayyindi ✓ — key seal+verify chesa. Julie chat ki vellu." : "OpenRouter key seal chesa, verify inka avvaledu — Julie chat lo status chepthundhi.");
   return Response.redirect("https://divya-app.n8n00101.workers.dev/?connected=openrouter&verified=" + (res.ok ? "1" : "0"), 302);
@@ -12481,15 +12481,18 @@ async function appKeys(req, env, u, p, body, lang) {
     const state = String(url2.searchParams.get("state") || "").replace(/[^a-f0-9]/g, "");
     const rec = state ? parseRec(await env.KV.get(`orpkce:${state}`).catch(() => null)) : null;
     if (!code || !rec || rec.user !== u.n) return appJson(req, { ok: false, error: "bad or expired connect link" }, 400);
-    await env.KV.delete(`orpkce:${state}`).catch(() => {});
+    // jan1 speckit-15: state exchange success ayyaka maatrame delete (pre-auth callback dec25 fix ee copy ki raaledhu — transient fail tap burn chesedhi)
     let verifier = "";
     try { const k = await appKek(env); const [iv, ct] = String(rec.ct).split("."); verifier = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${u.n}:orpkce`) }, k, unb64(ct))); } catch {}
     if (!verifier) return appJson(req, { ok: false, error: "connect state lost" }, 400);
     const r = await fetch("https://openrouter.ai/api/v1/auth/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: "S256" }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok || !j.key) return appJson(req, { ok: false, error: en ? "OpenRouter didn't give a key. Try connecting again." : "OpenRouter key ivvaledu. Malli connect cheyyi." }, 400);
-    const res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 }));
+    await env.KV.delete(`orpkce:${state}`).catch(() => {});
+    let res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 }));
+    for (let i = 0; i < 2 && !res.ok; i++) { await new Promise(rs => setTimeout(rs, 4000)); res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 })); } // jan1 speckit-15: fresh-key propagation retry, pre-auth callback parity
     await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "divya" } : { who: "OpenRouter", ok: false, source: "divya" });
+    await settleChainKey(env, u.n, "openrouter").catch(() => false); // jan1 speckit-15: ee copy lo settle ye ledhu — chain current paused lone aagipoyedhi
     return appJson(req, { ok: true, provider: "openrouter", who: res.who || "OpenRouter", verified: !!res.ok });
   }
   if (req.method !== "POST") return appJson(req, { ok: false, error: "method" }, 405);
