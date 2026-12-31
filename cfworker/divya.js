@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-31-skillpack-1"; // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2026-12-31-hanzoretry-1"; // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -27577,7 +27577,7 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
         await env.KV.put(`setupjob:${cur.job}`, JSON.stringify(cur), { expirationTtl: 86400 * 2 }).catch(() => {});
         const jobH = cur.job, recH = { ...cur }, chainH = chain;
         const runH = (async () => {
-          const r = await hanzoWorkerProvision(env, u.n, chainH, recH.email).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
+          const r = await hanzoWorkerProvision(env, u.n, chainH, recH.email, async (note) => { recH.note = note; recH.upd = Date.now(); await env.KV.put(`setupjob:${jobH}`, JSON.stringify(recH), { expirationTtl: 86400 * 2 }).catch(() => {}); }).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
           const chain2 = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null)) || chainH;
           chain2.failReason = chain2.failReason || {};
           if (r.ok) { if (!chain2.done.includes("hanzo")) chain2.done.push("hanzo"); delete chain2.failReason.hanzo; recH.state = "done"; recH.step = "key saved"; recH.note = ""; }
@@ -28202,14 +28202,29 @@ async function instantProvisionParallel(env, n, chain) {
 // token, key mint, KEYPROV verify tharvatha maatrame seal. Code/token/
 // key eppudu log kaadhu. Max 1 code round worker lo (resend spam vaddu;
 // fail aithe exact wall failReason lo).
-async function hanzoWorkerProvision(env, n, chain, email) {
+async function hanzoWorkerProvision(env, n, chain, email, onNote) {
   const em = String(email || "").trim();
   if (!/^[^\s@]+@[^\s@]+$/.test(em)) return { ok: false, error: "Hanzo signup ki email identity ledhu" };
   const errOf = async (r) => { const j = r ? await r.json().catch(() => ({})) : {}; const e = j && j.error; return String((e && (e.message || e.code)) || (j && (j.message || j.msg)) || "").slice(0, 200); };
-  const fd = new FormData();
-  fd.append("type", "email"); fd.append("dest", em); fd.append("email", em); fd.append("destination", em); fd.append("applicationId", "admin/hanzo-ai");
-  const rc = await fetch("https://hanzo.ai/v1/iam/verification-codes", { method: "POST", body: fd, signal: AbortSignal.timeout(25000) }).catch(() => null);
-  if (!rc || ![200, 201].includes(rc.status)) return { ok: false, error: "Hanzo verification code pampaledhu — HTTP " + (rc ? rc.status : 0) + (rc ? ": " + await errOf(rc) : " (worker egress timeout/network)") };
+  // dec31 hanzoretry: Hanzo backend up/down flap (morning up, evening
+  // verification-codes HTTP 502 + api.hanzo.ai 502) — okka transient
+  // 5xx/network terminal failed kaakudadhu, Julie herself 3 attempts
+  // backoff tho retry chesthundhi, progress note status lo kanipisthundhi.
+  // 4xx (429 tappa) retry ledhu — adi real reject.
+  let rc = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const fd = new FormData();
+    fd.append("type", "email"); fd.append("dest", em); fd.append("email", em); fd.append("destination", em); fd.append("applicationId", "admin/hanzo-ai");
+    rc = await fetch("https://hanzo.ai/v1/iam/verification-codes", { method: "POST", body: fd, signal: AbortSignal.timeout(25000) }).catch(() => null);
+    if (rc && [200, 201].includes(rc.status)) break;
+    const st = rc ? rc.status : 0;
+    if (st >= 400 && st < 500 && st !== 429) break;
+    if (attempt < 3) {
+      if (onNote) await onNote("Hanzo server ippudu respond avvaledu (HTTP " + st + ") — malli try chesthunna (" + (attempt + 1) + "/3), progress ikkade kanipisthundhi.").catch(() => {});
+      await new Promise(r => setTimeout(r, attempt === 1 ? 6000 : 14000));
+    }
+  }
+  if (!rc || ![200, 201].includes(rc.status)) return { ok: false, error: "Hanzo verification code pampaledhu — HTTP " + (rc ? rc.status : 0) + (rc ? ": " + await errOf(rc) : " (worker egress timeout/network)") + " (3 attempts tarvatha)" };
   let code = "";
   for (let i = 0; i < 18 && !code; i++) {
     await new Promise(r => setTimeout(r, 10000));
@@ -28645,7 +28660,7 @@ async function setupStartNext(env, n) {
     rec.state = "running"; rec.step = "api-signup"; rec.note = "Hanzo documented email-code signup worker nunchi chesthunna — code naa inbox ke vasthundhi, nene verify chestha."; rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
     const runHanzo = (async () => {
-      const r = await hanzoWorkerProvision(env, n, chain, rec.email).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
+      const r = await hanzoWorkerProvision(env, n, chain, rec.email, async (note) => { rec.note = note; rec.upd = Date.now(); await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 }).catch(() => {}); }).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
       console.log("hanzo-worker", r.ok ? "done" : "fail: " + String(r.error || "").slice(0, 160));
       const chain2 = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null)) || chain;
       chain2.failReason = chain2.failReason || {};
