@@ -11,7 +11,7 @@ const src = fs.readFileSync(path.join(HERE, "divya.js"), "utf8");
 let pass = 0, fail = 0;
 const T = (label, cond) => { console.log((cond ? "PASS " : "FAIL ") + label); cond ? pass++ : fail++; };
 
-T("build speckit-15", src.includes('JULIE_BUILD = "2027-01-01-speckit-15"'));
+T("build speckit-15+", /"2027-01-01-speckit-1[5-9]"/.test(src));
 T("pre-auth settle res.ok gate ledhu", !src.includes('if (res.ok) await settleChainKey(env, rec.user, "openrouter")'));
 T("pre-auth settle unconditional", src.includes('await settleChainKey(env, rec.user, "openrouter")'));
 T("auth callback settle undhi", src.includes('await settleChainKey(env, u.n, "openrouter")'));

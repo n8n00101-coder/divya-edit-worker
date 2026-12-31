@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-15"; // openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-16"; // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -1865,17 +1865,22 @@ async function oauthRoutes(env, url) {
     const state = url.searchParams.get("state"), code = url.searchParams.get("code");
     const s = JSON.parse((await env.KV.get(`oauth:${state}`)) || "null");
     if (!s || !code) return page("Connect avvaledu (link expire leda cancel). WhatsApp lo malli /connect try cheyyi.");
-    await env.KV.delete(`oauth:${state}`);
+    // jan1 speckit-16: state token exchange success ayyaka maatrame
+    // delete — mundu delete chesthe transient token fail okka-tap
+    // link ni burn chesedhi, user malli order ivvali (OR callback
+    // dec25 fix ee door ki raaledhu). Code single-use, replay ledhu.
     let tok, who = "", prof = null, gEmail = "";
     if (url.pathname === "/oauth/google") {
       tok = await (await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: base + "/oauth/google", grant_type: "authorization_code" }) })).json();
       if (!tok.access_token) return page("Google connect fail: " + (tok.error_description || tok.error || "unknown"));
+      await env.KV.delete(`oauth:${state}`).catch(() => {}); // speckit-16 exchange success tharvatha
       if (s.prov === "youtube") { /* v127: the same two-probe classified check the recheck uses — connect-time used to run ONE mine=true probe and record ANY failure (Brand-Account identity, disabled API, quota) as "no channel found". */ const pr = await ytProbeToken(tok); if (pr.channel) { who = `channel "${pr.channel.title}"`; tok.ytChannelId = pr.channel.id; } else if (pr.wall === "nochchannel") { who = "(ee account lo YouTube channel kanipinchaledu)"; tok.noChannel = true; } else { who = "(YouTube channel check avvaledu — API wall)"; tok.ytWall = pr.wall; } tok.ytProbeAt = Date.now(); }
       if (s.prov === "youtube") { try { const ui = await (await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: "Bearer " + tok.access_token } })).json(); gEmail = String(ui.email || "").toLowerCase(); } catch {} /* v97: key the account by its Google email (scope already carries openid email) */ }
       else { prof = await (await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: "Bearer " + tok.access_token } })).json(); who = prof.email || ""; }
     } else {
       tok = await (await fetch(`${G}/oauth/access_token?` + new URLSearchParams({ client_id: env.FB_APP_ID, client_secret: env.FB_APP_SECRET, redirect_uri: base + "/oauth/meta", code }))).json();
       if (!tok.access_token) return page("Meta connect fail: " + (tok.error?.message || "unknown"));
+      await env.KV.delete(`oauth:${state}`).catch(() => {}); // speckit-16 exchange success tharvatha
       const ll = await (await fetch(`${G}/oauth/access_token?` + new URLSearchParams({ grant_type: "fb_exchange_token", client_id: env.FB_APP_ID, client_secret: env.FB_APP_SECRET, fb_exchange_token: tok.access_token }))).json();
       if (ll.access_token) tok.access_token = ll.access_token;
       const pg = await (await fetch(`${G}/me/accounts?fields=id,name,instagram_business_account{id,username}&access_token=${tok.access_token}`)).json();
@@ -1906,7 +1911,7 @@ async function oauthRoutes(env, url) {
       // dec25 worker1: Google login eh allow — defaults (20 keys/5 servers)
       // automatic start + Gemini key grant nunchi Julie herself seal.
       try { await defaultProvisionStart(env, nid, email, "google-login-default"); } catch {}
-      try { const gemRec = (await keyRecordsAny(env, nid, "gemini").catch(() => []))[0]; if (!(gemRec && gemRec.rec && gemRec.rec.ok)) { const gp = provisionGeminiKey(env, nid, email).catch(() => null); const cx = globalThis.__julieCtx; if (cx && cx.waitUntil) cx.waitUntil(gp); await Promise.race([gp, new Promise(res => setTimeout(() => res(null), 55000))]); } } catch {} // dec25 ela waitUntil
+      try { const gemRec = (await keyRecordsAny(env, nid, "gemini").catch(() => []))[0]; if (!(gemRec && gemRec.rec && gemRec.rec.ok)) { const gp = provisionGeminiKey(env, nid, email).catch(() => null); const cx = globalThis.__julieCtx; if (cx && cx.waitUntil) cx.waitUntil(gp); const gpr = await Promise.race([gp, new Promise(res => setTimeout(() => res(null), 55000))]); if (gpr && gpr.ok) await settleChainKey(env, nid, "gemini").catch(() => false); } } catch {} // dec25 ela waitUntil + speckit-16 settle parity
       return Response.redirect("https://divya-app.n8n00101.workers.dev/?gtoken=" + encodeURIComponent(await newSession(env, a)), 302);
     }
     const rec97 = { ...tok, at: Date.now(), who };
@@ -1946,6 +1951,7 @@ async function oauthRoutes(env, url) {
         else {
           const provP = provisionGeminiKey(env, s.user, String((prof && prof.email) || who || "")).catch(() => ({ ok: false, reason: "provision-error" })); const ctxEla = globalThis.__julieCtx; if (ctxEla && ctxEla.waitUntil) ctxEla.waitUntil(provP); const prov = await Promise.race([provP, new Promise(res => setTimeout(() => res({ ok: false, reason: "pending" }), 55000))]); // dec25 ela: 55s race abandonment seal ni champakudadhu
           geminiState = prov && prov.ok ? "ok" : String((prov && prov.reason) || "failed");
+          if (geminiState === "ok") await settleChainKey(env, s.user, "gemini").catch(() => false); // jan1 speckit-16: connect-complete provision seal ayina chain current=gemini paused lone undedhi
         }
       } catch { geminiState = "provision-error"; }
     }
@@ -12504,9 +12510,11 @@ async function appKeys(req, env, u, p, body, lang) {
     const r = await fetch("https://openrouter.ai/api/v1/auth/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: "S256" }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok || !j.key) return appJson(req, { ok: false, error: en ? "OpenRouter didn't give a key. Try connecting again." : "OpenRouter key ivvaledu. Malli connect cheyyi." }, 400);
-    const res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 })); // fresh keys can 401 while propagating (live 2026-11-08): kept sealed below, but ok:false until a re-test passes; no key value/fragment is ever logged or stored outside the sealed record
+    let res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 })); // fresh keys can 401 while propagating (live 2026-11-08)
+    for (let i = 0; i < 2 && !res.ok; i++) { await new Promise(rs => setTimeout(rs, 4000)); res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 })); } // jan1 speckit-16: third copy ki kuda propagation retry (speckit-15 rendu copies maatrame)
     const pg = await permCheck(env, u.n, "key_setup", { microStep: true, lang, target: "OpenRouter key", action: "save your OpenRouter API key" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); }
     await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "manual" } : { who: "OpenRouter", ok: false, source: "manual" });
+    await settleChainKey(env, u.n, "openrouter").catch(() => false); // jan1 speckit-16: ee copy lo settle ledhu — chain current paused lone aagipoyedhi
     await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "done" });
     return appJson(req, { ok: true, provider: "openrouter", who: res.who || "OpenRouter" });
   }
@@ -12538,6 +12546,7 @@ async function appKeys(req, env, u, p, body, lang) {
     const res = await KEYPROV[prov].test(key).catch(() => ({ ok: false, status: 0 }));
     if (!res.ok) return appJson(req, { ok: false, error: en ? `Key test failed (${res.status || "network"}). Check and paste again.` : `Key test fail ayyindi (${res.status || "network"}). Check chesi malli paste cheyyi.` }, 400);
     await storeKey(env, u.n, prov, key, { ...res, source: "manual" });
+    await settleChainKey(env, u.n, prov).catch(() => false); // jan1 speckit-16: manual save seal+verify ayina chain current paused lone undedhi, next provider ki vellaledhu
     await permAudit(env, u.n, { cls: "key_setup", target: prov + " key", basis: pg.basis, result: "done" });
     // v235 server-easy: saving the Cloudflare token from its card is
     // the one Allow + start intent — setup auto-starts here, no second
@@ -12565,6 +12574,7 @@ async function appKeys(req, env, u, p, body, lang) {
     // key: keep the last verified state instead of marking it invalid
     // and asking the user for it again.
     if (!transient) { rec.ok = res.ok; rec.tested = Date.now(); if (res.who) rec.who = res.who; await env.KV.put(`ukey:${found.from}:${prov}`, JSON.stringify(rec)); }
+    if (res.ok) await settleChainKey(env, u.n, prov).catch(() => false); // jan1 speckit-16: propagation tharvatha re-test pass aithe chain settle avvali, lekapothe sealed-valid key tho kuda current paused
     return appJson(req, { ok: res.ok, transient, storedOk: rec.ok === true, provider: prov, who: rec.who || "", error: res.ok ? undefined : (en ? `Test failed (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).` : `Test fail (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).`) });
   }
   if (p === "keys/delete") { for (const id of await linkedUserIds(env, u.n).catch(() => [String(u.n)])) for (const k of [`ukey:${id}:${prov}`, `ukey:${id}:${prov}:s1`, `ukey:${id}:${prov}:s2`]) await env.KV.delete(k); return appJson(req, { ok: true }); } // every identity + pool slots — a deleted key must not keep working via the verified phone or rotation
