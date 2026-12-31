@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-7"; // latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-8"; // degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -30321,6 +30321,10 @@ function wrapEnv(env) {
 async function cfDirectDeploy(env, n, email, serverName, curServers) {
   const cf = await openKeyAny(env, n, "cloudflare", email).catch(() => ({ key: "" }));
   if (!cf.key) return { ok: false, error: "no sealed cloudflare token" };
+  // speckit-8: GH creds lekapothe exact wall mundhe cheppu — paatha code
+  // repos/undefined fetch chesi generic "latest code fetch avvaledu"
+  // ichchedhi, CF account call kuda waste. Silent/generic kaakudadhu.
+  if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: "no-gh-creds: GH_TOKEN/GH_REPO ee host meedha levu" };
   const tok = cf.key;
   const api = async (method, path, body) => {
     const r = await fetch("https://api.cloudflare.com/client/v4" + path, { method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
@@ -30592,7 +30596,13 @@ async function ownServerRetrySweep(env) {
               try {
                 const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                 const d = r ? await r.json().catch(() => null) : null;
-                if (r && r.ok && d && d.ok === true) { healthyCount++; const ver = String(d.version || ""); const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m && ver) poolVers.push({ name: m[1], ver }); if (ver === latestBuild && latestKnown) healthyLatest++; }
+                // speckit-8: degraded (503) host kuda version isthundhi —
+                // poolVers lo ki teesukokapothe old+degraded host eppudu
+                // oldCode avvaledhu, update eppudu reach avvaledhu
+                // (sibling probe lo ee logic undhi, pool lo ledhu).
+                // healthyCount/healthyLatest maatrame ok response meedha.
+                const ver = String((d && d.version) || ""); const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m && ver) poolVers.push({ name: m[1], ver });
+                if (r && r.ok && d && d.ok === true) { healthyCount++; if (ver === latestBuild && latestKnown) healthyLatest++; }
               } catch {}
             }
             if (latestKnown) {
