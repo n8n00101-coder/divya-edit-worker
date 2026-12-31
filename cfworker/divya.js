@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-31-speckit-2"; // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2026-12-31-speckit-3"; // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -25897,6 +25897,46 @@ async function cloudDeployUpstash(token, name, poolBases) { return { ok: false, 
 async function cloudDeployGitlab(token, name, poolBases) { return { ok: false, error: "gitlab Pages CI runner verification (card/phone) wall — deploy route owed, fake deploy ledhu" }; } // dec26 0304b honest exact-fail adapter
 async function cloudDeployNhost(token, name, poolBases) { return { ok: false, error: "nhost project/functions deploy route owed (PAT cloud GraphQL) — fake deploy ledhu" }; } // dec26 0304b honest exact-fail adapter
 const CLOUD_ADAPTERS = { vercel: cloudDeployVercel, netlify: cloudDeployNetlify, github: cloudDeployGithubPages, appwrite: cloudDeployAppwrite, back4app: cloudDeployBack4app, render: cloudDeployRender, alwaysdata: cloudDeployAlwaysdata, pythonanywhere: cloudDeployPythonAnywhere, wasmer: cloudDeployWasmer, leapcell: cloudDeployLeapcell, seenode: cloudDeploySeenode, snapdeploy: cloudDeploySnapdeploy, blitz: cloudDeployBlitz, convex: cloudDeployConvex, zerops: cloudDeployZerops, infinityfree: cloudDeployInfinityFree, heliohost: cloudDeployHelioHost, byethost: cloudDeployByetHost, x10hosting: cloudDeployX10Hosting, profreehost: cloudDeployProFreeHost, googiehost: cloudDeployGoogieHost, tinkerhost: cloudDeployTinkerHost, freehostingorg: cloudDeployFreeHostingOrg, freehostia: cloudDeployFreehostia, biznf: cloudDeployBizNf, hyperphp: cloudDeployHyperPhp, surge: cloudDeploySurge, neocities: cloudDeployNeocities, tiiny: cloudDeployTiiny, edgeone: cloudDeployEdgeone, shipstatic: cloudDeployShipstatic, nekoweb: cloudDeployNekoweb, backendless: cloudDeployBackendless, somee: cloudDeploySomee, monsterasp: cloudDeployMonsterasp, runhosting: cloudDeployRunhosting, pinata: cloudDeployPinata, filebase: cloudDeployFilebase, carrd: cloudDeployCarrd, framer: cloudDeployFramer, webflow: cloudDeployWebflow, gitbook: cloudDeployGitbook, softr: cloudDeploySoftr, wix: cloudDeployWix, weebly: cloudDeployWeebly, strikingly: cloudDeployStrikingly, jimdo: cloudDeployJimdo, mozello: cloudDeployMozello, site123: cloudDeploySite123, webnode: cloudDeployWebnode, yola: cloudDeployYola, tilda: cloudDeployTilda, ucraft: cloudDeployUcraft, wordpress: cloudDeployWordpress, blogger: cloudDeployBlogger, tumblr: cloudDeployTumblr, olitt: cloudDeployOlitt, substack: cloudDeploySubstack, medium: cloudDeployMedium, telegraph: cloudDeployTelegraph, hashnode: cloudDeployHashnode, devto: cloudDeployDevto, bearblog: cloudDeployBearblog, mataroa: cloudDeployMataroa, buttondown: cloudDeployButtondown, pikablog: cloudDeployPikablog, dreamwidth: cloudDeployDreamwidth, codeberg: cloudDeployCodebergPages, statichost: cloudDeployStatichost, activepieces: cloudDeployActivepieces, upstash: cloudDeployUpstash, nhost: cloudDeployNhost, gitlab: cloudDeployGitlab };
+// dec31 speckit-3 (pa-retest-1241 orphan root): multicloud runner
+// start ni closure nunchi bayataki theesa — order path + setup/status
+// stale re-drive rendu ade start ni vadathayi. Start chanipothe
+// (waitUntil budget) pending record status lo kanipinchi, poll ye
+// malli drive chesthundhi; live job create ayyaka maatrame clear.
+async function mcRunnerStart(env, n, prov, email) {
+  let runnerOk = false, runnerJob = null, runnerNote = "";
+  if (email) {
+    const chain0 = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null));
+    const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`).catch(() => null)) : null;
+    if (cj0 && ["queued", "running", "paused"].includes(cj0.state) && cj0.provider !== prov.id) {
+      const q = await queuePendingExplicit(env, n, { ids: [prov.id], runnerSingle: true, kind: "keys" }, chain0).catch(() => null);
+      const pre1749 = q ? await explicitPreemptPaused(env, n, { force: true }).catch(() => false) : false;
+      const chain1749 = pre1749 ? parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null)) : null;
+      const cj1749 = chain1749 && chain1749.current ? parseRec(await env.KV.get(`setupjob:${chain1749.current}`).catch(() => null)) : null;
+      if (cj1749 && cj1749.provider === prov.id && ["queued", "running", "paused"].includes(cj1749.state)) { runnerOk = true; runnerJob = cj1749.job; runnerNote = `defaults ${cj0.provider} leg park chesi ${prov.name} job ventane start chesa`; }
+      else { runnerOk = !!q; runnerNote = q ? `setup browser ippudu ${cj0.provider} pani lo undhi, aa pani ayyaka ventane ${prov.name} token job nene start chestha` : "queue save avvaledu"; }
+    } else {
+      try { await waSetupStart(env, n, email, [prov.id], { scopedConsent: scopedChatConsent("keys", { providers: [prov.id] }), runnerSingle: true, hostOrigin: String(globalThis.__julieSelfOrigin || "") }); } catch (e) { runnerNote = String((e && e.message) || e).slice(0, 120); }
+      const chain = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null));
+      const cj = chain && chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`).catch(() => null)) : null;
+      if (cj && cj.provider === prov.id && ["queued", "running", "paused"].includes(cj.state)) { runnerOk = true; runnerJob = cj.job; }
+      else if (!runnerNote) { const fin = parseRec(await env.KV.get(`setupdone:${n}`).catch(() => null)); runnerNote = (fin && fin.failReason && fin.failReason[prov.id]) || "runner job start avvaledu"; }
+    }
+  } else runnerNote = "account email ledhu";
+  return { runnerOk, runnerJob, runnerNote };
+}
+async function mcPendingRec(env, n) {
+  const id = await env.KV.get(`chatpending:${n}:multicloud`).catch(() => null);
+  if (!id) return null;
+  const rec = parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null));
+  return rec && rec.mcStartPending && rec.provider ? rec : null;
+}
+async function mcPendingUpdate(env, rec, patch) {
+  try { const upd = { ...rec, ...patch, upd: Date.now() }; delete upd.duplicate; await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(upd), { expirationTtl: 86400 * 90 }); return upd; } catch { return rec; }
+}
+function mcPendingCurrent(rec, lang) {
+  const name = (SETUP_PROVIDERS[rec.provider] || {}).name || rec.provider;
+  return { provider: rec.provider, state: "queued", step: "starting", executor: "setup-runner", waitingReason: "", job: rec.setupJob || null, note: lang === "en" ? `${name} job record is saved — the start is being driven, progress will show here. No need to order again.` : `${name} job record save ayyindhi — start drive chesthunna, progress ikkade kanipisthundhi. Malli order ivvakkarledhu.` };
+}
 async function multicloudSetup(env, u, wantProvider, refused, lang) {
   const en = lang === "en";
   const rejected = CLOUD_REJECTED.find(x => x.id === wantProvider);
@@ -25946,46 +25986,27 @@ async function multicloudSetup(env, u, wantProvider, refused, lang) {
   if (RUNNER_SINGLE_PROVIDERS.includes(prov.id)) {
     const email = await chatUserEmail(env, u).catch(() => "");
     let runnerOk = false, runnerJob = null, runnerNote = "";
-    const startRunnerMc = async () => {
-    if (email) {
-      const chain0 = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
-      const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`).catch(() => null)) : null;
-      if (cj0 && ["queued", "running", "paused"].includes(cj0.state) && cj0.provider !== prov.id) {
-        const q = await queuePendingExplicit(env, u.n, { ids: [prov.id], runnerSingle: true, kind: "keys" }, chain0).catch(() => null);
-        // dec25 1749b: explicit server order defaults leg venakala
-        // queue lo nilabadakudadhu — ventane preempt chesi explicit
-        // provider job start cheyu (defaults tharvatha resume).
-        const pre1749 = q ? await explicitPreemptPaused(env, u.n, { force: true }).catch(() => false) : false;
-        const chain1749 = pre1749 ? parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null)) : null;
-        const cj1749 = chain1749 && chain1749.current ? parseRec(await env.KV.get(`setupjob:${chain1749.current}`).catch(() => null)) : null;
-        if (cj1749 && cj1749.provider === prov.id && ["queued", "running", "paused"].includes(cj1749.state)) { runnerOk = true; runnerJob = cj1749.job; runnerNote = `defaults ${cj0.provider} leg park chesi ${prov.name} job ventane start chesa`; }
-        else { runnerOk = !!q; runnerNote = q ? `setup browser ippudu ${cj0.provider} pani lo undhi, aa pani ayyaka ventane ${prov.name} token job nene start chestha` : "queue save avvaledu"; }
-      } else {
-        try { await waSetupStart(env, u.n, email, [prov.id], { scopedConsent: scopedChatConsent("keys", { providers: [prov.id] }), runnerSingle: true, hostOrigin: String(globalThis.__julieSelfOrigin || "") }); } catch (e) { runnerNote = String((e && e.message) || e).slice(0, 120); }
-        const chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
-        const cj = chain && chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`).catch(() => null)) : null;
-        if (cj && cj.provider === prov.id && ["queued", "running", "paused"].includes(cj.state)) { runnerOk = true; runnerJob = cj.job; }
-        else if (!runnerNote) { const fin = parseRec(await env.KV.get(`setupdone:${u.n}`).catch(() => null)); runnerNote = (fin && fin.failReason && fin.failReason[prov.id]) || "runner job start avvaledu"; }
-      }
-    } else runnerNote = "account email ledhu";
-    return { runnerOk, runnerJob, runnerNote };
-    };
-    // dec31 step3fix root: fresh-user PA order inline ga defaults
-    // preempt + chain finalize + waSetupStart + GH dispatch anni okka
-    // chat invocation lone jarigayi (local lone signup+order+status
-    // 567 KV gets + 676 DO req) — prod lo ~90s tarvatha HTTP 500, rendu
-    // sarlu reproducible. Hanzo order agentmail leg maatrame inline
-    // kabatti fast 200. Ippudu 25s budget: lopala ayithe ade reply;
-    // lekapothe waitUntil lo continue, order reply pending-started ga
-    // ventane vasthundhi, job status poll lo kanipisthundhi. Fake
-    // started kaadhu: pending record + note exact ga chepthundhi.
-    { const startP = startRunnerMc().catch(e => ({ runnerOk: false, runnerJob: null, runnerNote: String((e && e.message) || e).slice(0, 120) }));
+    // dec31 speckit-3 root (pa-retest-1241): speckit-2 race timeout
+    // tarvatha start waitUntil lone undindhi; CF waitUntil budget
+    // (~30s) lopala waSetupStart chain record create avvaledu,
+    // chatpending record ni status chadavaledhu — order
+    // setup_started true anna status 9.5min not-started/current
+    // null. Ippudu pending job record race MUNDHE synchronous ga
+    // save avuthundhi: reply vachina ventane status lo current
+    // kanipisthundhi, start chanipothe status poll stale (>60s)
+    // pending ni malli drive chesthundhi (Hanzo pattern). Live job
+    // create ayyaka maatrame mcStartPending clear avuthundhi.
+    let pendRecMc = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", executor: "setup-runner", setupJob: null, mcStartPending: true, mcEmail: email, mcDriveAt: Date.now(), mcDriveCount: 1, mcStartError: "", nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (status poll stale start ni malli drive chesthundhi)" }).catch(() => null);
+    if (pendRecMc && (!pendRecMc.mcStartPending || pendRecMc.provider !== prov.id || Date.now() - (pendRecMc.mcDriveAt || 0) > 5000)) pendRecMc = await mcPendingUpdate(env, pendRecMc, { provider: prov.id, executor: "setup-runner", mcStartPending: true, mcEmail: email || pendRecMc.mcEmail || "", mcDriveAt: Date.now(), mcDriveCount: (pendRecMc.mcDriveCount || 0) + 1, mcStartError: "" });
+    { const startP = mcRunnerStart(env, u.n, prov, email).catch(e => ({ runnerOk: false, runnerJob: null, runnerNote: String((e && e.message) || e).slice(0, 120) }))
+        .then(async r => { if (r && r.runnerJob && pendRecMc && pendRecMc.id) await mcPendingUpdate(env, pendRecMc, { mcStartPending: false, setupJob: r.runnerJob, mcStartError: "" }); return r; });
       const raced = await Promise.race([startP, new Promise(res => setTimeout(() => res(null), 25000))]);
       if (raced) { runnerOk = raced.runnerOk; runnerJob = raced.runnerJob; runnerNote = raced.runnerNote; }
       else { const ctxMc = globalThis.__julieCtx; if (ctxMc && ctxMc.waitUntil) ctxMc.waitUntil(startP); else startP.catch(() => {});
-        runnerOk = true; runnerJob = null; runnerNote = "start background lo nadusthundhi — job inka create avuthundhi, progress status lo kanipisthundhi, malli order ivvakkarledhu"; } }
+        runnerOk = true; runnerJob = null; runnerNote = "job record save ayyindhi, start background lo nadusthundhi — progress status lo kanipisthundhi, malli order ivvakkarledhu"; } }
     if (runnerOk) {
       const rec2 = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", executor: "setup-runner", setupJob: runnerJob, nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (re-order/status advances)" });
+      if (runnerJob && rec2 && rec2.id) await mcPendingUpdate(env, rec2, { mcStartPending: false, setupJob: runnerJob, mcStartError: "" }); // dec31 speckit-3: live job unte maatrame pending clear; queued/background aithe status re-drive kosam flag untundhi
       // dec26 0449b live bug: gmail-connect provider (PA) order reply lo
       // Google one-tap link/wall upfront ledhu — user ki paused-email
       // tharvatha maatrame telisedhi, automatic feed door kanipinchaledhu.
@@ -26004,6 +26025,7 @@ async function multicloudSetup(env, u, wantProvider, refused, lang) {
       return { ok: true, started: true, pending: true, pending_job: rec2.id, provider: prov.id, executor: "setup-runner", setup_job: runnerJob, connectLinks,
         reply: note + (en ? `Started — I am creating your free ${prov.name} account/token myself in my setup browser, then I will deploy, health-check and add it to your pool. No card, no payment; if a card is asked I reject that cloud. ${runnerNote}` : `Start chesa — naa setup browser lo nene nee free ${prov.name} account/token create chesi seal+verify chestha, tarvatha deploy, health check, pool lo add chestha. No card, no payment; card adigithe aa cloud reject chestha. ${runnerNote}`) + gmailLine };
     }
+    if (pendRecMc && pendRecMc.id) await mcPendingUpdate(env, pendRecMc, { mcStartPending: false, mcStartError: runnerNote || "" }); // dec31 speckit-3: runner start fail exact ga record, mini alternate kindha
     note += (en ? `Setup browser could not start (${runnerNote}); mini alternate: ` : `Setup browser start avvaledu (${runnerNote}); mini alternate: `);
   }
   const rec = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", nextStage: "Julie mini lo sign-in/account + token create + seal, tarvatha deploy + health + pool" });
@@ -27428,6 +27450,36 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
       const preX = await explicitPreemptPaused(env, u.n).catch(() => false);
       if (preX) chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
     }
+    // dec31 speckit-3 (pa-retest-1241): multicloud order pending job
+    // record synchronous ga save ayyindhi kaani start waitUntil lo
+    // chanipothe chain/job create avvadhu — status not-started ani
+    // abaddham cheppakudadhu. Live job unte flag clear; lekapothe
+    // current ga surface + stale (>60s, stamp guard) aithe okkasari
+    // malli drive (Hanzo pattern), drive count cap 30.
+    let mcPend = await mcPendingRec(env, u.n).catch(() => null);
+    if (mcPend) {
+      const mcCur = chain && chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`).catch(() => null)) : null;
+      const mcLiveJob = !!(mcCur && mcCur.provider === mcPend.provider && ["queued", "running", "paused"].includes(mcCur.state));
+      const mcTerminal = !!(chain && ((chain.done || []).includes(mcPend.provider) || (chain.failed || []).includes(mcPend.provider)));
+      if (mcLiveJob || mcTerminal) { await mcPendingUpdate(env, mcPend, { mcStartPending: false, setupJob: mcLiveJob ? mcCur.job : (mcPend.setupJob || null) }); mcPend = null; }
+      else {
+        const mcQueued = !!(chain && chain.pendingExplicit && (chain.pendingExplicit.ids || []).includes(mcPend.provider));
+        const mcStale = Date.now() - (mcPend.mcDriveAt || mcPend.upd || mcPend.at || 0) > 60000;
+        if (!mcQueued && mcStale && (mcPend.mcDriveCount || 0) < 30) {
+          mcPend = await mcPendingUpdate(env, mcPend, { mcDriveAt: Date.now(), mcDriveCount: (mcPend.mcDriveCount || 0) + 1 });
+          const provMc = cloudProviderById(mcPend.provider) || { id: mcPend.provider, name: (SETUP_PROVIDERS[mcPend.provider] || {}).name || mcPend.provider };
+          const emailMc = mcPend.mcEmail || await chatUserEmail(env, u).catch(() => "");
+          const recMc = mcPend;
+          const driveMc = (async () => {
+            const r = await mcRunnerStart(env, u.n, provMc, emailMc).catch(e => ({ runnerOk: false, runnerJob: null, runnerNote: String((e && e.message) || e).slice(0, 120) }));
+            const freshMc = parseRec(await env.KV.get(`chatjob:${recMc.id}`).catch(() => null)) || recMc;
+            if (r.runnerJob) await mcPendingUpdate(env, freshMc, { mcStartPending: false, setupJob: r.runnerJob, mcStartError: "" });
+            else await mcPendingUpdate(env, freshMc, { mcStartError: r.runnerNote || "runner job start avvaledu" });
+          })();
+          const ctxMc2 = globalThis.__julieCtx; if (ctxMc2 && ctxMc2.waitUntil) ctxMc2.waitUntil(driveMc); else driveMc.catch(() => {});
+        }
+      }
+    }
     // v24: when the chain is gone, report the recorded outcome (done/failed)
     // so the app can show it instead of the mini-box vanishing silently.
     if (!chain) {
@@ -27486,11 +27538,13 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
       const explicitOutcome0 = parseRec(await env.KV.get(`explicitoutcome:${u.n}`).catch(() => null)); // dec30 statusfix-3
       const phoneHandoffRec0 = parseRec(await env.KV.get(`phonehandoff:${u.n}`).catch(() => null));
       const pooledSrv = ((await serversList(env, u.n).catch(() => ({ servers: [] }))).servers || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+      if (mcPend && ((fin && (fin.providers || []).includes(mcPend.provider) && ((fin.done || []).includes(mcPend.provider) || (fin.failed || []).includes(mcPend.provider))) || pooledSrv.some(x => x.provider === mcPend.provider))) { await mcPendingUpdate(env, mcPend, { mcStartPending: false }); mcPend = null; } // dec31 speckit-3: terminal/pooled aithe pending clear
+      if (mcPend) state = "running"; // dec31 speckit-3: pending job record unte not-started kaadhu
       const queuedOnlyTask = liveTask && liveTask.state === "queued" && !(liveTask.steps || []).length ? liveTask : null;
       const pooledCurrent = pooledSrv.length && (!liveTask || queuedOnlyTask) ? pooledSrv[0] : null;
       const nextQueued = pooledCurrent && queuedOnlyTask ? { provider: queuedOnlyTask.label || queuedOnlyTask.kind || "task", kind: queuedOnlyTask.kind || "", state: "queued", executor: "mini", waitingReason: "waiting-for-mini-executor", note: "Next server pani queue lo undhi — mini executor connect avvaledu, inka start avvaledu." } : null;
-      const currentSynth = pooledCurrent ? { provider: pooledCurrent.provider || "server", state: "done", step: "pooled", executor: "setup-runner", waitingReason: "", servers: pooledSrv.length, note: `${pooledCurrent.name || pooledCurrent.provider || "Server"} live, pool lo add ayyindhi (servers ${pooledSrv.length}).` + (nextQueued ? ` Next pani ${nextQueued.provider} queue lo undhi.` : "") } : liveTask ? { provider: liveTask.label || liveTask.kind || "task", state: liveTask.state || "queued", step: liveTask.step || "", executor: runnerJob ? "setup-runner" : "mini", waitingReason: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "waiting-for-mini-executor" : "", note: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "Mini executor connect avvaledu — task queue lo undhi, inka start avvaledu." : (liveTask.step || "") } : videoLive ? { provider: "video", state: "editing", step: "", executor: "video-runner", waitingReason: "", job: videoLive.job, note: videoLive.title || "Video tayaru avuthondi." } : null;
-      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask || phoneTask || videoLive), video, current: currentSynth, nextQueued, pooledServers: pooledSrv.map(x => ({ provider: x.provider || "", name: x.name || "", at: x.at || 0 })), executor: pooledCurrent ? "setup-runner" : runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : phoneTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: pooledCurrent || runnerJob ? "" : (serverTask || phoneTask) && (serverTask || phoneTask).state === "queued" && !((serverTask || phoneTask).steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, phoneTask: phoneTask ? sixPhoneTaskPublic(phoneTask) : null, phoneTasks: livePhoneTasks.map(t => sixPhoneTaskPublic(t)), consent: !!consent, keysQueue, finished: stripChainSecrets(fin), explicitOutcome: explicitOutcome0 || null, phoneHandoff: phoneHandoffRec0 || null, lastFailure: (explicitOutcome0 ? lastFailureFor(explicitOutcome0.failed, explicitOutcome0.failReason) : null) || (fin ? lastFailureFor(fin.failed, fin.failReason) : null), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN })), servers: pooledSrv.length };
+      const currentSynth = pooledCurrent ? { provider: pooledCurrent.provider || "server", state: "done", step: "pooled", executor: "setup-runner", waitingReason: "", servers: pooledSrv.length, note: `${pooledCurrent.name || pooledCurrent.provider || "Server"} live, pool lo add ayyindhi (servers ${pooledSrv.length}).` + (nextQueued ? ` Next pani ${nextQueued.provider} queue lo undhi.` : "") } : mcPend ? mcPendingCurrent(mcPend, lang) : liveTask ? { provider: liveTask.label || liveTask.kind || "task", state: liveTask.state || "queued", step: liveTask.step || "", executor: runnerJob ? "setup-runner" : "mini", waitingReason: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "waiting-for-mini-executor" : "", note: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "Mini executor connect avvaledu — task queue lo undhi, inka start avvaledu." : (liveTask.step || "") } : videoLive ? { provider: "video", state: "editing", step: "", executor: "video-runner", waitingReason: "", job: videoLive.job, note: videoLive.title || "Video tayaru avuthondi." } : null;
+      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask || phoneTask || videoLive || mcPend), video, current: currentSynth, nextQueued, mcPending: mcPend ? { provider: mcPend.provider, state: "queued", executor: "setup-runner", driveCount: mcPend.mcDriveCount || 0, error: mcPend.mcStartError || "" } : null, pooledServers: pooledSrv.map(x => ({ provider: x.provider || "", name: x.name || "", at: x.at || 0 })), executor: pooledCurrent || mcPend ? "setup-runner" : runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : phoneTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: pooledCurrent || mcPend || runnerJob ? "" : (serverTask || phoneTask) && (serverTask || phoneTask).state === "queued" && !((serverTask || phoneTask).steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, phoneTask: phoneTask ? sixPhoneTaskPublic(phoneTask) : null, phoneTasks: livePhoneTasks.map(t => sixPhoneTaskPublic(t)), consent: !!consent, keysQueue, finished: stripChainSecrets(fin), explicitOutcome: explicitOutcome0 || null, phoneHandoff: phoneHandoffRec0 || null, lastFailure: (explicitOutcome0 ? lastFailureFor(explicitOutcome0.failed, explicitOutcome0.failReason) : null) || (fin ? lastFailureFor(fin.failed, fin.failReason) : null), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN })), servers: pooledSrv.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`).catch(() => null)) : null;
     // dec25 loop0219: current job done ayyi pending provider unte
@@ -27601,7 +27655,7 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
     const explicitFailure = explicitOutcome && !chain.explicitSingle ? lastFailureFor(explicitOutcome.failed, explicitOutcome.failReason) : null;
     const chainLastFailure = explicitFailure || lastFailureFor(chain.failed, chain.failReason) || (prevFin ? lastFailureFor(prevFin.failed, prevFin.failReason) : null);
     livePT.sort((a, b) => ((b.kind !== "cf-own-server" && b.kind !== "cf-prepare") - (a.kind !== "cf-own-server" && a.kind !== "cf-prepare")) || ((b.createdAt || 0) - (a.createdAt || 0)));
-    return { ok: true, active: true, consent: !!consent, queued: queuedRun, phoneTask: livePT[0] ? sixPhoneTaskPublic(livePT[0]) : null, phoneTasks: livePT.map(t => sixPhoneTaskPublic(t)), pendingExplicit: chain.pendingExplicit ? { ids: chain.pendingExplicit.ids || [], server: !!chain.pendingExplicit.server, kind: chain.pendingExplicit.kind || "keys" } : null, providers: chain.providers, done: chain.done, failed: chain.failed || [], failReason: chain.failReason || {}, lastFailure: chainLastFailure, prevFinished: prevFin ? { state: prevFin.state || null, done: prevFin.done || [], failed: prevFin.failed || [], failReason: prevFin.failReason || {}, at: prevFin.at || null } : null, keysQueue: kqS ? { total: (kqS.providers || []).length, providers: kqS.providers || [], current: kqS.current || null, done: kqS.done || [], failed: kqS.failed || {} } : null, current: (() => { const c = stripJobSecrets(cur); if (c && c.state === "paused") c.note = setupPauseLine(c.pauseReason || "email", lang, c.mailFetch); return c; })(), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, explicitOutcome: explicitOutcome || null, phoneHandoff: chain.phoneHandoff || (cur && cur.phoneHandoff) || phoneHandoffRec || null, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length, defaultsResume };
+    return { ok: true, active: true, consent: !!consent, queued: queuedRun, phoneTask: livePT[0] ? sixPhoneTaskPublic(livePT[0]) : null, phoneTasks: livePT.map(t => sixPhoneTaskPublic(t)), pendingExplicit: chain.pendingExplicit ? { ids: chain.pendingExplicit.ids || [], server: !!chain.pendingExplicit.server, kind: chain.pendingExplicit.kind || "keys" } : null, mcPending: mcPend ? { provider: mcPend.provider, state: "queued", executor: "setup-runner", driveCount: mcPend.mcDriveCount || 0, error: mcPend.mcStartError || "" } : null, providers: chain.providers, done: chain.done, failed: chain.failed || [], failReason: chain.failReason || {}, lastFailure: chainLastFailure, prevFinished: prevFin ? { state: prevFin.state || null, done: prevFin.done || [], failed: prevFin.failed || [], failReason: prevFin.failReason || {}, at: prevFin.at || null } : null, keysQueue: kqS ? { total: (kqS.providers || []).length, providers: kqS.providers || [], current: kqS.current || null, done: kqS.done || [], failed: kqS.failed || {} } : null, current: (() => { const c = stripJobSecrets(cur); if (c && c.state === "paused") c.note = setupPauseLine(c.pauseReason || "email", lang, c.mailFetch); return c || (mcPend ? mcPendingCurrent(mcPend, lang) : null); })(), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, explicitOutcome: explicitOutcome || null, phoneHandoff: chain.phoneHandoff || (cur && cur.phoneHandoff) || phoneHandoffRec || null, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length, defaultsResume };
   }
   if (p === "setup/start" && req.method === "POST") {
     if (!setupMachineReady(env)) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
