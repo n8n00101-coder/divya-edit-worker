@@ -4256,7 +4256,7 @@ def _consent_gate_step(page, job, name):
     return True
 
 
-def _click_cta_guarded(page, selectors, seen, cfg=None):
+def _click_cta_guarded(page, selectors, seen, cfg=None, goto_timeout_ms=60000):  # jan1 speckit-10: caller wait deadline cap
     """Entry CTA click with loop guard (dec25 0934a3 Novita): ade
     CTA text ade URL meedha malli click cheyyaku — overlay/form
     rakapothe loop budget burn avuthundhi. seen = set of
@@ -4317,7 +4317,7 @@ def _click_cta_guarded(page, selectors, seen, cfg=None):
                     print(f"click-cta: sel={sel} text={_ct[:40]!r} url={page.url.split('?')[0]} href={_href.split('?')[0][:120]!r}", flush=True)
                     if _href.startswith(("http://", "https://")) and _href.split("#")[0] != (page.url or "").split("#")[0]:
                         try:
-                            page.goto(_href, wait_until="commit", timeout=60000)
+                            page.goto(_href, wait_until="commit", timeout=max(5000, int(goto_timeout_ms)))  # jan1 speckit-10
                             return _ct
                         except Exception as _ge:
                             print(f"click-cta goto fail {type(_ge).__name__} — click fallback", flush=True)
@@ -4337,7 +4337,18 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
     Returns a controls dict, or None if no auth control ever appeared."""
     progress("running", "signin-page", f"{cfg['name']} sign-in page load avthondhi…", page.url)
     dismiss_cookie_banner(page)  # dec25 0934a3 Novita cookiebot overlay
-    deadline = time.time() + timeout_s
+    # jan1 speckit-10 (AI21 signin-page stall root): ee wait ki
+    # progress okkasari maatrame post ayyedhi, loop lo heartbeat
+    # ledhu — 60s wait + reload 60s + 30s wait mottham note frozen,
+    # polls stable, paused/failed wall raaledhu. Deadline provider
+    # budget ki cap cheyu (fail report ki reserve), loop lo 15s ki
+    # okkasari elapsed progress post cheyu.
+    _wait_start = time.time()
+    _last_hb = _wait_start
+    deadline = _wait_start + timeout_s
+    _bleft = _budget_left_s()
+    if _bleft is not None:
+        deadline = min(deadline, _wait_start + max(5.0, _bleft - 15.0))
     clicked_cta = False
     clicked_modal_cta = False  # dec25 2313b Freehostia JS-modal signup
     clicked_email_cta = False
@@ -4345,6 +4356,10 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
     sso_since = None
     clicked_region = False
     while time.time() < deadline:
+        _now_hb = time.time()
+        if _now_hb - _last_hb >= 15:  # jan1 speckit-10 heartbeat
+            _last_hb = _now_hb
+            progress("running", "signin-page", f"{cfg['name']} sign-in page load kosam wait chesthunna ({int(_now_hb - _wait_start)}s)…", page.url)
         ctrls = {
             "email": _visible(page, _AUTH_EMAIL),
             "password": _visible(page, _AUTH_PASS),
@@ -4431,7 +4446,7 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
                                 "a:has-text('立即注册')",
                                 "button:has-text('立即注册')",
                                 "a:has-text('控制台')",
-                                "button:has-text('控制台')"], cta_seen, cfg):
+                                "button:has-text('控制台')"], cta_seen, cfg, goto_timeout_ms=int(max(5.0, deadline - time.time()) * 1000)):  # jan1 speckit-10
                     page.wait_for_timeout(3000)
                     clicked_email_cta = False
                     continue
@@ -4556,7 +4571,7 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
                          "a:has-text('Sign up')", "button:has-text('Sign up')",
                          "a:has-text('Create a Free Account')", "button:has-text('Create a Free Account')",
                          "a:has-text('Create free account')", "button:has-text('Create free account')",
-                         "a:has-text('Get started')", "button:has-text('Get started')"], cta_seen, cfg)
+                         "a:has-text('Get started')", "button:has-text('Get started')"], cta_seen, cfg, goto_timeout_ms=int(max(5.0, deadline - time.time()) * 1000))  # jan1 speckit-10
         page.wait_for_timeout(2000)
     return None
 
@@ -5591,6 +5606,24 @@ def _prefix_username_key(job, cfg, key):
     return f"{user}:{key}" if user else key
 
 
+def _redirected_away(cfg_url, page_url):
+    """jan1 speckit-10 (AI21 root): cfg host nunchi vere host ki
+    redirect ayyi auth form eh lekpothe (ctrls None ayyaka maatrame
+    caller aduguthadu) console-moved wall. Paatha gate ki
+    inputs==0 kuda kavali — marketing page lo newsletter/search
+    input unte gate miss ayyi reload+30s wait burn ayyedhi.
+    Subdomain moves (studio -> auth.studio) redirect-away kaadhu."""
+    try:
+        from urllib.parse import urlparse as _upr
+        _ch = _upr(cfg_url or "").hostname or ""
+        _uh = _upr(page_url or "").hostname or ""
+        return bool(_ch and _uh and _ch != _uh
+                    and not _uh.endswith("." + _ch)
+                    and not _ch.endswith("." + _uh))
+    except Exception:
+        return False
+
+
 def flow_email_signup(page, job, cfg):
     """Email-signup flow, v39: detect the rendered auth page first.
 
@@ -5624,16 +5657,10 @@ def flow_email_signup(page, job, cfg):
     # reload skip chesi kindha exact fail/mini handoff ki vellu.
     _redir_away = False
     if ctrls is None:
-        try:
-            from urllib.parse import urlparse as _upr
-            _ch = _upr(cfg["url"]).hostname or ""
-            _uh2 = _upr(page.url or "").hostname or ""
-            _redir_away = bool(_ch and _uh2 and _ch != _uh2
-                               and not _uh2.endswith("." + _ch)
-                               and not _ch.endswith("." + _uh2)
-                               and page.locator("input").count() == 0)
-        except Exception:
-            _redir_away = False
+        # jan1 speckit-10: inputs==0 leg teesesa — marketing page
+        # input unna gate miss ayyedhi (AI21 stall). ctrls None
+        # ante auth form ledhu ani already telusu.
+        _redir_away = _redirected_away(cfg["url"], page.url)
     if ctrls is None and not _redir_away:
         # Slow render (a stalled script bundle) is not a dead page — one
         # reload before failing.
