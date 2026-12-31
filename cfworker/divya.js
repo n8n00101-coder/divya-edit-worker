@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-30-selfheal-1"; // labelfix-2+dedupefix-1+kaggleroute+keysroot-1+teardown wiring
+const JULIE_BUILD = "2026-12-31-speckit-1"; // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -28,7 +28,8 @@ const PROCESSING_RULES = `PROCESSING METHOD (Ajju's order 2026-12-02 — process
 (8) VERIFY BEFORE CLAIMING: facts, numbers, counts and file contents come from records or tools — never from head-math or memory of a file. Check the actual output content before saying done; a file existing is not proof its contents are right.
 (9) MISTAKE LOOP: when a check fails or the user corrects you, record the correction, fix the cause, and retest the same case. Say "fixed" only after the retest passes. Never repeat the identical failing action unchanged.
 (10) CONTINUITY: resume unfinished work from the record without re-asking choices already settled in this chat. One Allow covers the work; then finish without repeated asks.
-(11) ATTRIBUTION: never invent who sent, said, or made something. Name a sender or source only when the record shows it; if the record does not show it, say so plainly.`;
+(11) ATTRIBUTION: never invent who sent, said, or made something. Name a sender or source only when the record shows it; if the record does not show it, say so plainly.
+(12) SPEC-FIRST WORK (Ajju 2026-12-31, Spec Kit method, constitution gates, never skip): Before building/fixing anything: SPECIFY what the user must see (numbered, checkable acceptance criteria) -> PLAN (root cause for bugs, surfaces touched, evidence you will collect) -> TASKS in order, each with a verify step -> IMPLEMENT act-verify-adapt -> CONVERGE: check every criterion against real evidence; say done only if ALL pass, otherwise fix again or report partial/failed with the exact missing evidence. No evidence = fail. Small fix = light mode: 3 lines (user-visible result / root cause + fix / acceptance evidence), but gates still apply. GATES: (a) App acceptance is real user workflow only — logged in, chat open, order typed and sent in chat, you act from that message. Test hooks/direct commands debug mechanics only, never acceptance, never "pass". (b) Main screen is the user's — never touch, mirror or open over it; your work happens in your mini only. (c) No proof = not done; build/rig/hook green is not done; no false success. (d) Root cause first, then fix, then re-run the original failing workflow. (e) After every action verify the real state; if it is not what you expected, stop and adapt — never blind taps/guesses. (f) Users are non-technical: you do all technical work yourself, simple start, no repeated asks/logins. (g) Never write or show secrets. If a step cannot be done for real, say the exact blocker.`;
 const PROMPT_CONTRACT_RULE = `PROMPT = CONTRACT (v79, Blind R-P1..R-P7 — hard rules for EVERY video order):
 R-P1: The user's prompt is a contract, not a suggestion. Every sentence of it is a requirement — not just the topic.
 R-P2: User requirements override ALL Julie defaults. Only safety rules rank above the prompt.
@@ -2930,7 +2931,10 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     // read as a done-claim for a provider nobody had checked.
     const sp = setupProviderInText(text);
     if (sp) {
-      const sr = await providerSetupStateReply(env, u.n, sp, lang, text).catch(() => null);
+      let sr = await providerSetupStateReply(env, u.n, sp, lang, text).catch(() => null);
+      // dec30-1854 arena: paused-email status reply lo kuda Google
+      // one-tap link leda exact wall upfront (order reply fix tho paate).
+      if (sr && /pause lo undhi|setup is paused/.test(sr)) sr += oneTapLinksLine(await oneTapConnectLinks(env, u.n, u.origin).catch(() => null), lang);
       if (sr) { if (/sare/i.test(sr)) await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers: [sp] }), { expirationTtl: 1800 }).catch(() => {}); h.push({ role: "assistant", content: sr }); await remember(env, u.n, h); return { reply: sr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     }
     // No bare-grant branch here: explicitChatReply grants a bare
@@ -5611,7 +5615,7 @@ async function appApi(req, env, url, ctx) {
   // chat ("open Insta and search ... and show me") becomes a phone task
   // driven by the bubble driver loop — not a one-shot "open" action.
   if (p === "phone-task" && req.method === "POST") { if (bankingMiniOrder((body && body.goal) || "")) return appJson(req, { ok: false, blocked: true, error: "banking_blocked", reply: bankingBlockedReply(lang).reply }, 403); const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
-  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; if (url.searchParams.get("executor") === "mini") await miniExecutorStamp(env, u.n); /* dec24 mainbugs2 heartbeat stamp, throttled 1h */ let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 50 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare"))) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const fifo = [...tasks].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); let active = fifo.find(t => t.kind === "chat" && /^paused-/.test(t.label || "") && t.state !== "done" && t.state !== "failed") || fifo.find(t => t.kind === "chat" && t.state !== "done" && t.state !== "failed") /* dec28 mini: captcha-paused user order onboarding queue kanna mundhu resume */ || fifo.find(t => t.state !== "done" && t.state !== "failed") /* dec28 mini root: newest-first claim valla paatha keys/captcha task starve ayyedhi, FIFO */ || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); if (!active) { const st0 = await ownServerTaskGet(env, u.n).catch(() => null); if (st0 && st0.state !== "done" && st0.state !== "failed") active = st0; } // dec21 serverfix: plain poll hid cf-own-server tasks; list-quota-dead reads fall back to the direct pointer
+  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; if (url.searchParams.get("executor") === "mini") await miniExecutorStamp(env, u.n); /* dec24 mainbugs2 heartbeat stamp, throttled 1h */ let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 50 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare"))) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const fifo = [...tasks].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); const claimable = t => !["done", "failed", "paused", "stopped"].includes(t.state); /* dec31 nod-052 claim window: paused/stopped task claim aithe app adhe malli malli claim chesi venaka queued task starve avuthundhi; resume queued chesthundhi */ let active = fifo.find(t => t.kind === "chat" && /^paused-/.test(t.label || "") && claimable(t)) || fifo.find(t => t.kind === "chat" && claimable(t)) /* dec28 mini: captcha-paused user order onboarding queue kanna mundhu resume */ || fifo.find(t => claimable(t)) /* dec28 mini root: newest-first claim valla paatha keys/captcha task starve ayyedhi, FIFO */ || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); if (!active) { const st0 = await ownServerTaskGet(env, u.n).catch(() => null); if (st0 && st0.state !== "done" && st0.state !== "failed") active = st0; } // dec21 serverfix: plain poll hid cf-own-server tasks; list-quota-dead reads fall back to the direct pointer
   const base = active && (active.kind === "cf-prepare" || active.kind === "cf-own-server") ? "setup/servers/phone-task" : "phone-task"; return appJson(req, { ok: true, task: base === "phone-task" ? chatPhoneTaskPublic(active) : sixPhoneTaskPublic(active), base }); } // 2026-12-19 quota audit: mget batch (was list + up to 20 single DO gets per poll, x2 endpoints every 15s idle) + ?any=1 combined poll so the app makes ONE call with a base hint
   if (p === "phone-task/step" && req.method === "POST") { await miniExecutorStamp(env, u.n); const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "phone-task/result" && req.method === "POST") { await miniExecutorStamp(env, u.n); const r = await chatPhoneTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
@@ -8888,18 +8892,23 @@ function waFeedReasonText(r) {
 async function waPauseText(env, rec) {
   const user = String(rec.user || ""); const name = setupProvName(rec.provider); const kind = rec.pauseReason || "email";
   const chain = parseRec(await env.KV.get(`setupchain:${user}`));
+  // dec31 nod-023: connect card okkate door kaakudadhu — card
+  // throttle (30min) / fail aithe pause text lo door ledhu. Text lone
+  // Google link leda exact wall (order-reply pattern, google maatrame;
+  // OpenRouter link ee pause ki sambandham ledhu).
+  const door = async () => { try { const l = await oneTapConnectLinks(env, user, ""); return l ? oneTapLinksLine({ google: l.google }, "te") : ""; } catch { return ""; } };
   const card = async () => {
     if (!chain || (chain.pauseCardAt && Date.now() - chain.pauseCardAt < 30 * 60000)) return false;
     try { await connectMenu(env, user); chain.pauseCardAt = Date.now(); await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); return true; } catch { return false; }
   };
   if (kind === "sms") return `⏸ ${name}: SMS code kosam wait chesthundhi — code vasthe ikkade adugutha, type chesthe chaalu. 10 min lo code rakapothe ee provider skip chesi chain continue chestha — final list lo reason tho cheptha.`;
   if (kind === "captcha") return `⏳ ${name}: ikkada captcha (chinna check prashna) vachindhi — modata captcha leni vere vidhanam chustha. Tappakapothe aa screen ni direct ga ee chat lo / WhatsApp lo chupinchi, modata simple Telugu lo nerpistha, tarvatha malli adugutha: idhi ela solve cheyali cheppu. Nuvvu voice lo cheppina, type chesina, nene enter chestha. Ayina raadhu ante malli simple ga nerpistha, tarvatha vere vidhanam nene chestha — nuvvu aagipovu.`;
-  if (kind === "signin") { const sent = await card(); return `⏸ ${name}: ee provider ki Google sign-in maatrame undhi — naa browser profile lo Google session ledu.${sent ? " Paine connect card pampisthunna: Google connect chesthe nee verification mails nene feed cheyyagalanu; sign-in providers kosam app lo okkasari Take Control tho sign-in chesthe profile gurthupettukuntundhi." : ""} 15 min lo avakapothe ee provider skip chesi chain continue chestha — final list lo reason tho cheptha.`; }
+  if (kind === "signin") { const sent = await card(); const doorLine = await door(); return `⏸ ${name}: ee provider ki Google sign-in maatrame undhi — naa browser profile lo Google session ledu.${sent ? " Paine connect card pampisthunna: Google connect chesthe nee verification mails nene feed cheyyagalanu; sign-in providers kosam app lo okkasari Take Control tho sign-in chesthe profile gurthupettukuntundhi." : ""} 15 min lo avakapothe ee provider skip chesi chain continue chestha — final list lo reason tho cheptha.${doorLine}`; }
   if (kind === "field") return `⏸ ${name}: oka detail kosam wait chesthundhi — adhi ikkade adugutha. 15 min lo answer rakapothe ee provider skip chesi chain continue chestha — final list lo cheptha.`;
   let hasGmail = false; try { const idx = await gAccts(env, user); hasGmail = (idx.list || []).some(a => a.gmail); } catch {}
   if (hasGmail) return `⏸ ${name}: email verification kosam wait chesthundhi — nee Gmail nunchi link nene feed chestha, nuvvu em cheyalsina pani ledu. Link rakapothe ee provider fail ga final list lo cheptha.`;
-  const sent = await card();
-  return `⏸ ${name}: email verification kosam wait chesthundhi — kani nee Google connect ee account ki ledu, anduke nee Gmail chadhavalenu, link feed cheyyalenu.${sent ? " Paine connect card undhi: Google connect chesthe feed automatic avuthundhi." : ""} Connect cheyyakapothe ee provider fail avuthundhi — final list lo reason tho cheptha.`;
+  const sent = await card(); const doorLine = await door();
+  return `⏸ ${name}: email verification kosam wait chesthundhi — kani nee Google connect ee account ki ledu, anduke nee Gmail chadhavalenu, link feed cheyyalenu.${sent ? " Paine connect card undhi: Google connect chesthe feed automatic avuthundhi." : ""} Connect cheyyakapothe ee provider fail avuthundhi — final list lo reason tho cheptha.${doorLine}`;
 }
 // A generic progress/status/completion question ("Chesava", "Entha
 // percent complete ayindhi", "ayindha", "ekkada varaku") — routed to
@@ -12368,14 +12377,30 @@ async function oneTapConnectLinks(env, n, origin) {
   try {
     const g = await env.KV.get(`tok:${n}:google`).catch(() => null);
     const gemRec = (await keyRecordsAny(env, n, "gemini").catch(() => []))[0];
-    if (gemRec && gemRec.rec && gemRec.rec.ok) out.google = { connected: true, gemini: true };
-    else if (g) out.google = { connected: true, gemini: false };
-    else if (local || !prodOrigin) out.google = { ready: false, wall: "google-oauth-redirect-prod-only" }; // dec25 ela + dec26 0504b backup-host: state ee host KV lone, prod callback ki kanipinchadhu — dead link ivvakudadhu
+    const geminiOk = !!(gemRec && gemRec.rec && gemRec.rec.ok);
+    // dec30-1954 Nod lane case A: Gemini key sealed undatam Gmail grant
+    // unnattu kaadhu. Paatha code gemini-ok aithe connected:true ichi
+    // return ayyedhi — grant lekapoyina order reply lo Google link kuda
+    // ledhu, wall kuda ledhu (silent drop), job needsGmailConnect tho
+    // wait chesthundhi. Ippudu gemini vs gmail separate: gmail check job
+    // hasGmail tho same (linked ids lo gAccts a.gmail), grant lekapothe
+    // gemini key unna kuda link leda exact wall upfront.
+    let gmail = !!g;
+    if (!gmail) {
+      try {
+        for (const idG of await linkedUserIds(env, n).catch(() => [String(n)])) {
+          const idxG = await gAccts(env, idG).catch(() => null);
+          if (idxG && (idxG.list || []).some(a => a.gmail)) { gmail = true; break; }
+        }
+      } catch {}
+    }
+    if (gmail) out.google = { connected: true, gemini: geminiOk, gmail: true };
+    else if (local || !prodOrigin) out.google = { connected: geminiOk, gemini: geminiOk, gmail: false, ready: false, wall: "google-oauth-redirect-prod-only" }; // dec25 ela + dec26 0504b backup-host: state ee host KV lone, prod callback ki kanipinchadhu — dead link ivvakudadhu
     else if (env.GOOGLE_CLIENT_ID) {
       const state = crypto.randomUUID().replace(/-/g, "");
       await env.KV.put(`oauth:${state}`, JSON.stringify({ user: n, prov: "google", app: true }), { expirationTtl: 900 });
-      out.google = { url: `${base}/c/${state}`, expires_in: 900 };
-    } else out.google = { ready: false };
+      out.google = { connected: geminiOk, gemini: geminiOk, gmail: false, url: `${base}/c/${state}`, expires_in: 900 };
+    } else out.google = { connected: geminiOk, gemini: geminiOk, gmail: false, ready: false };
   } catch {}
   return out;
 }
@@ -12383,7 +12408,13 @@ function oneTapLinksLine(links, lang) {
   if (!links) return "";
   const en = lang === "en", lines = [];
   if (links.openrouter && links.openrouter.auth_url) lines.push((en ? "OpenRouter (one tap Allow — this tap is the designed step, I seal+verify the key myself after it): " : "OpenRouter (okka tap Allow maatrame nee pani — ee tap designed step, tarvatha key nene seal+verify chestha): ") + links.openrouter.auth_url);
-  if (links.google && links.google.url) lines.push((en ? "Gemini/Google (one tap Allow — designed step; after it I create+seal+verify your Gemini key myself): " : "Gemini/Google (okka tap Allow maatrame — designed step; tarvatha nee Gemini key nene create+seal+verify chestha): ") + links.google.url);
+  if (links.google && links.google.url) lines.push((links.google.gemini ? (en ? "Google/Gmail (one tap Allow — designed step; your Gemini key is already sealed, this connect is so I can read verification mail myself): " : "Google/Gmail (okka tap Allow maatrame nee pani — designed step; nee Gemini key already seal ayyi undhi, ee connect verification mail nene chadavadaniki): ") : (en ? "Gemini/Google (one tap Allow — designed step; after it I create+seal+verify your Gemini key myself): " : "Gemini/Google (okka tap Allow maatrame — designed step; tarvatha nee Gemini key nene create+seal+verify chestha): ")) + links.google.url);
+  // dec30-1854 arena Gmail-upfront root: google wall/ready:false ni
+  // ee line silent ga drop chesedhi — needsGmailConnect job unna order
+  // reply lo Google link kuda ledhu, wall kuda ledhu (backup host /
+  // GOOGLE_CLIENT_ID leni host). Link ivvaleni chota exact wall upfront.
+  // dec30-1954 case A: gemini key unna grant lekapothe kuda wall upfront
+  else if (links.google && links.google.gmail !== true) lines.push(en ? `Google connect door is not ready on this server yet (${links.google.wall || "google-connect-not-configured"}) — verification mail for Gmail-connect providers cannot be read automatically until Google is connected once on the main server; own-inbox providers I keep doing myself meanwhile.` : `Ee server lo Google connect door inka ready kaaledhu (${links.google.wall || "google-connect-not-configured"}) — main server lo Google okkasari connect ayye varaku Gmail-connect providers verification mail automatic ga chadavaledhu; own-inbox providers pani nene chesthune unta.`);
   return lines.length ? "\n" + lines.join("\n") : "";
 }
 // dec25 worker1 BUG FIX: OpenRouter browser redirect callback ki Bearer
@@ -25949,7 +25980,7 @@ async function multicloudSetup(env, u, wantProvider, refused, lang) {
         if (jobRec && jobRec.needsGmailConnect) {
           connectLinks = await oneTapConnectLinks(env, u.n, u.origin).catch(() => null);
           if (connectLinks && connectLinks.google && connectLinks.google.url) gmailLine = en ? ` One tap Allow on Google is the only step for you (designed step) so I can read the ${prov.name} verification mail myself and feed the link — you never tap the mail link. Link (15 min): ${connectLinks.google.url}` : ` Google lo okka tap Allow maatrame nee pani (designed step) — appudu ${prov.name} verification mail nene chadivi link nene feed chestha, mail link nuvvu tap cheyyaku. Link (15 min): ${connectLinks.google.url}`;
-          else if (connectLinks && connectLinks.google && connectLinks.google.connected) gmailLine = en ? ` Google is connected — I will read the ${prov.name} verification mail myself and feed the link.` : ` Google connect ayyi undhi — ${prov.name} verification mail nene chadivi link nene feed chestha.`;
+          else if (connectLinks && connectLinks.google && connectLinks.google.gmail === true) gmailLine /* dec30-1954 case A: gemini-ok ni gmail grant ani cheppakudadhu */ = en ? ` Google is connected — I will read the ${prov.name} verification mail myself and feed the link.` : ` Google connect ayyi undhi — ${prov.name} verification mail nene chadivi link nene feed chestha.`;
           else gmailLine = en ? ` Google connect door is not ready on this server yet (${(connectLinks && connectLinks.google && connectLinks.google.wall) || "google-connect-not-configured"}) — the verification mail cannot be read automatically until Google is connected once; after that I feed the link myself.` : ` Ee server lo Google connect door inka ready kaaledhu (${(connectLinks && connectLinks.google && connectLinks.google.wall) || "google-connect-not-configured"}) — Google okkasari connect ayye varaku verification mail automatic ga chadavaledhu; connect ayyaka link nene feed chestha.`;
         }
       } catch {}
@@ -26692,7 +26723,7 @@ async function sixPhoneTaskGet(env, n, id) { return parseRec(await env.KV.get(`p
 async function sixPhoneTaskPut(env, n, t) { t.updatedAt = Date.now(); await env.KV.put(`phonetask:${n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 }); }
 function sixPhoneTaskPublic(t) {
   if (!t) return null;
-  return { id: t.id, kind: t.kind, label: t.label || (t.keysProvider ? "keys:" + t.keysProvider : (t.kind || "")), keysProvider: t.keysProvider || "",accountIdx: t.accountIdx, accountId: t.accountId || "", sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", executor: t.executor || "mini", waitingReason: (t.state === "queued" && !(t.steps || []).length) ? (t.waitingReason || "waiting-for-mini-executor") : "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+  return { ...phoneTaskClaim(t), id: t.id, kind: t.kind, label: t.label || (t.keysProvider ? "keys:" + t.keysProvider : (t.kind || "")), keysProvider: t.keysProvider || "",accountIdx: t.accountIdx, accountId: t.accountId || "", sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", executor: t.executor || "mini", waitingReason: (t.state === "queued" && !(t.steps || []).length) ? (t.waitingReason || "waiting-for-mini-executor") : "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
 }
 function sixRedactSnapshot(text) {
   // Belt and braces (the app redacts first): a token-like string must
@@ -26841,9 +26872,13 @@ async function sixPhoneTaskResult(env, n, body) {
 // or token ever travels here — the brain only taps/types what the
 // user asked for on screen.
 const CHAT_PHONE_MAX_STEPS = 60;
+function phoneTaskClaim(t) { // dec31 nod-052: claim window visible — 45s driver lock, queued-unclaimed vs claimed vs stale
+  const at = t.driverAt || 0, fresh = !!t.driver && Date.now() - at < 45000;
+  return { claimState: ["done", "failed", "paused", "stopped"].includes(t.state) ? t.state : fresh ? "claimed" : at ? "stale-driver" : "queued-unclaimed", driverAt: at, claimWindowMs: 45000 };
+}
 function chatPhoneTaskPublic(t) {
   if (!t) return null;
-  return { id: t.id, kind: t.kind, label: t.label || (t.keysProvider ? "keys:" + t.keysProvider : (t.kind || "")), goal: t.goal || "", keysProvider: t.keysProvider || null,surface: t.surface || "mini", mainScreen: t.mainScreen || "never-touch", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+  return { ...phoneTaskClaim(t), id: t.id, kind: t.kind, label: t.label || (t.keysProvider ? "keys:" + t.keysProvider : (t.kind || "")), goal: t.goal || "", keysProvider: t.keysProvider || null,surface: t.surface || "mini", mainScreen: t.mainScreen || "never-touch", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
 }
 async function miniExecutorSeen(env, n) {
   try { const v = Number(await env.KV.get(`miniexec:${n}`)) || 0; return v > 0 && (Date.now() - v) < 7 * 24 * 3600 * 1000; } catch { return false; }
@@ -28505,7 +28540,11 @@ async function setupStartNext(env, n) {
   // dec29 owedfix: Hanzo worker-side (runner egress OTP hang root) —
   // job record running ga petti waitUntil lo flow, chat reply block
   // kaadhu; complete ayyaka chain advance ade async lone.
-  if (nextId === "hanzo") {
+  // dec30 arena-keys: LOCAL_RUNNER (own machine/builder) lo worker fetch ki
+  // egress proxy ledhu -> HTTP 0 timeout (dec30 13:07 builder proof);
+  // akkada Hanzo runner ki dispatch (setup.py flow_hanzo, SETUP_PROXY
+  // egress tho code request). Prod worker egress lo worker-side flow ne.
+  if (nextId === "hanzo" && String(env.LOCAL_RUNNER || "") !== "1") {
     rec.state = "running"; rec.step = "api-signup"; rec.note = "Hanzo documented email-code signup worker nunchi chesthunna — code naa inbox ke vasthundhi, nene verify chestha."; rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
     const runHanzo = (async () => {
