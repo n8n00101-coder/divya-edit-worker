@@ -912,13 +912,39 @@ async def teardown_job(j, wa, note):
         app_state("failed", "Size/teardown video inka ready kaadhu — "
                   + "; ".join(problems[:4])[:260])
         return
-    from engines.teardown_render import render_sheet, qc_dims
-    import asyncio as _aio
-    r = await _aio.to_thread(render_sheet, wd)
+    from engines.teardown_render import render_sheet, qc_dims, FRAMES
+    import asyncio as _aio, hashlib
+    want = {h["name"] for h in manifest["heroes"]}
+    frames, covered = [], set()
+    for fr, hs in FRAMES.items():  # fewest frames covering heroes
+        if want - covered and set(hs) & (want - covered):
+            frames.append(fr); covered |= set(hs)
+    r = await _aio.to_thread(render_sheet, wd, frames or None)
     qc = qc_dims(r.get("audit"), [h["name"] for h in manifest["heroes"]])
     if not r.get("ok") or not all(v.get("pass") for v in qc.values() if isinstance(v, dict)):
         app_state("failed", "Render/QC fail — fake video ivvanu: " + str(r.get("wall") or qc)[:240]); return
-    app_state("done", f"Size sheet frames ready: {len(r.get('pngs') or [])} frames, QC pass")
+    # Silent video (voice secondary, Ajju Dec31): frames -> mp4 -> upload
+    pngs = [os.path.join(wd, x) for x in (r.get("pngs") or [])]
+    lst = os.path.join(wd, "frames.txt")
+    with open(lst, "w") as f:
+        for x in pngs: f.write(f"file '{x}'\nduration 4\n")
+        if pngs: f.write(f"file '{pngs[-1]}'\n")
+    mp4 = os.path.join(wd, "size-3d.mp4")
+    pr = await _aio.create_subprocess_exec("ffmpeg","-y","-f","concat","-safe","0","-i",lst,
+        "-vf","scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p",
+        "-c:v","libx264","-crf","18",mp4, stdout=_aio.subprocess.DEVNULL, stderr=_aio.subprocess.DEVNULL)
+    await pr.wait()
+    if not os.path.isfile(mp4):
+        app_state("failed", "Frames ready kaani video assembly fail — fake ivvanu"); return
+    sha = hashlib.sha256(open(mp4,"rb").read()).hexdigest()[:16]
+    rr = httpx.post(f"{WORKER}/api/runner/result", params={"job": JOB, "name": "size-3d",
+        "note": f"3D size video ready (silent, voice secondary): {len(pngs)} frames QC pass sha256:{sha}"[:290]},
+        content=open(mp4,"rb").read(), headers={"x-runner-key": KEY, "content-type": "video/mp4"}, timeout=300)
+    print("teardown upload", rr.status_code, sha, qc, flush=True)
+    if rr.status_code != 200:
+        app_state("failed", f"3D video ready kaani upload fail ({rr.status_code})."); return
+    mark_result_delivered()
+    app_state("done", f"3D size video ready — {len(pngs)} frames, QC pass, silent (voice secondary)")
 
 async def _run_job(j):
     import whatsapp as wa, autoedit  # import after env is set (config reads env)

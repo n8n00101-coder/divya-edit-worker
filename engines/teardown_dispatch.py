@@ -106,11 +106,10 @@ def validate_manifest(m):
                             f"{h.get('reference_photos', 0)}/2 (G2b/G2c)")
     legs = m.get("legs") or {}
     if not legs.get("render_kaggle"):
-        problems.append("render leg: Kaggle GPU not proven-ready "
-                        "(kernel queued/cancelled, no sec/frame proof)")
-    if not legs.get("voice"):
-        problems.append("voice leg: no clean female Telugu leg ready "
-                        "(stills-only until proven; never robotic)")
+        problems.append("render leg: no Blender on runner host "
+                        "(install blender in edit workflow / JULIE_BLENDER)")
+    # Voice is SECONDARY (Ajju 2026-12-31 23:02): never a hard
+    # blocker for 3D output. Silent/stills ship; Alia changes later.
     if not legs.get("research"):
         problems.append("research leg: blueprint dims/refs not gathered")
     return problems
