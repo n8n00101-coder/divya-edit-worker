@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-31-hanzoretry-1"; // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2026-12-31-speckit-4"; // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -25928,7 +25928,13 @@ async function mcPendingRec(env, n) {
   const id = await env.KV.get(`chatpending:${n}:multicloud`).catch(() => null);
   if (!id) return null;
   const rec = parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null));
-  return rec && rec.mcStartPending && rec.provider ? rec : null;
+  if (!rec || !rec.provider) return null;
+  if (rec.mcStartPending) return rec;
+  // dec31 speckit-4: speckit-3 wipe ayina legacy record (executor
+  // setup-runner, setupJob null, pending) kuda pending eh — status
+  // re-drive tho self-heal, not-started abaddham kaakudadhu.
+  if (rec.executor === "setup-runner" && !rec.setupJob && ["pending", "running"].includes(rec.state || "pending") && rec.at && Date.now() - rec.at < 86400e3) return rec;
+  return null;
 }
 async function mcPendingUpdate(env, rec, patch) {
   try { const upd = { ...rec, ...patch, upd: Date.now() }; delete upd.duplicate; await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(upd), { expirationTtl: 86400 * 90 }); return upd; } catch { return rec; }
@@ -26005,8 +26011,20 @@ async function multicloudSetup(env, u, wantProvider, refused, lang) {
       else { const ctxMc = globalThis.__julieCtx; if (ctxMc && ctxMc.waitUntil) ctxMc.waitUntil(startP); else startP.catch(() => {});
         runnerOk = true; runnerJob = null; runnerNote = "job record save ayyindhi, start background lo nadusthundhi — progress status lo kanipisthundhi, malli order ivvakkarledhu"; } }
     if (runnerOk) {
-      const rec2 = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", executor: "setup-runner", setupJob: runnerJob, nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (re-order/status advances)" });
-      if (runnerJob && rec2 && rec2.id) await mcPendingUpdate(env, rec2, { mcStartPending: false, setupJob: runnerJob, mcStartError: "" }); // dec31 speckit-3: live job unte maatrame pending clear; queued/background aithe status re-drive kosam flag untundhi
+      // dec31 speckit-4 root (pa-evening backup-4 + pa-retest-1305
+      // own-test): ikkada second chatPendingJob call KV eventual
+      // consistency lo pendRecMc kanipinchaka fresh record create
+      // chesi chatpending pointer move chesindhi — kotha record lo
+      // mcStartPending/mcDriveAt levu, status mcPending null,
+      // not-started/current null permanent. Local fast race lo
+      // duplicate-return valla kanipinchaledhu. Ippudu pendRecMc ne
+      // reuse: live job unte maatrame flag clear, background aithe
+      // mcStartPending + original mcDriveAt tho status re-drive.
+      let rec2 = pendRecMc;
+      if (rec2 && rec2.id) rec2 = await mcPendingUpdate(env, rec2, runnerJob
+        ? { mcStartPending: false, setupJob: runnerJob, mcStartError: "", nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (re-order/status advances)" }
+        : { mcStartPending: true, provider: prov.id, executor: "setup-runner", mcEmail: email || rec2.mcEmail || "", setupJob: null, nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (status poll stale start ni malli drive chesthundhi)" });
+      else rec2 = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", executor: "setup-runner", setupJob: runnerJob, mcStartPending: !runnerJob, mcEmail: email, mcDriveAt: Date.now(), mcDriveCount: 1, mcStartError: "", nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (status poll stale start ni malli drive chesthundhi)" });
       // dec26 0449b live bug: gmail-connect provider (PA) order reply lo
       // Google one-tap link/wall upfront ledhu — user ki paused-email
       // tharvatha maatrame telisedhi, automatic feed door kanipinchaledhu.
@@ -27497,7 +27515,7 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
       try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (phoneTaskLive(t)) { livePhoneTasks.push(t); if (!serverTask && (t.kind === "cf-own-server" || t.kind === "cf-prepare")) serverTask = t; } } } catch {}
       livePhoneTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       if (!phoneTask) phoneTask = livePhoneTasks[0] || null;
-      if (serverTask || phoneTaskLive(phoneTask)) state = "running";
+      if (serverTask || phoneTaskLive(phoneTask) || mcPend) state = "running"; // dec31 speckit-4: mc pending unte not-started kaadhu
       // dec21 serverfix: queued mini task, no step, 8+ min = executor
       // never claimed. Dispatch the runner route right here (throttled
       // inside) instead of reporting "running" forever; status then
