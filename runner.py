@@ -898,7 +898,10 @@ async def teardown_job(j, wa, note):
     wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"),
                       f"teardown_{JOB}")
     os.makedirs(wd, exist_ok=True)
-    manifest = build_manifest(j.get("brief") or "")
+    from engines.teardown_render import status as _rs
+    manifest = build_manifest(j.get("brief") or "", legs={
+        "render_kaggle": _rs()["ready"], "assets": True,
+        "voice": os.environ.get("JULIE_VOICE_EAR_OK") == "1"})
     with open(os.path.join(wd, "manifest.json"), "w") as f:
         _json.dump(manifest, f, indent=1)
     problems = validate_manifest(manifest)
@@ -909,8 +912,13 @@ async def teardown_job(j, wa, note):
         app_state("failed", "Size/teardown video inka ready kaadhu — "
                   + "; ".join(problems[:4])[:260])
         return
-    app_state("failed", "Teardown gates pass ayyayi kaani render engine "
-              "inka wire kaaledhu — fake video ivvanu.")
+    from engines.teardown_render import render_sheet, qc_dims
+    import asyncio as _aio
+    r = await _aio.to_thread(render_sheet, wd)
+    qc = qc_dims(r.get("audit"), [h["name"] for h in manifest["heroes"]])
+    if not r.get("ok") or not all(v.get("pass") for v in qc.values() if isinstance(v, dict)):
+        app_state("failed", "Render/QC fail — fake video ivvanu: " + str(r.get("wall") or qc)[:240]); return
+    app_state("done", f"Size sheet frames ready: {len(r.get('pngs') or [])} frames, QC pass")
 
 async def _run_job(j):
     import whatsapp as wa, autoedit  # import after env is set (config reads env)
