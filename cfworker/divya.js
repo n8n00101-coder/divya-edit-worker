@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-6"; // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-7"; // latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -30428,6 +30428,20 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
 // consent on file + no healthy own server + no live chain => Julie
 // herself re-dispatches provision (serverName julie-own-test) on the
 // cron, no session/user step needed. Bounded attempts + throttle.
+// speckit-7: build version compare, fail-closed. Builds are
+// "YYYY-MM-DD-<family>-<n>". Newer date = newer build; same date
+// only same family compares by number; anything else (different
+// family same date, unparseable) = unknown (null) — caller must
+// NOT act on unknown, so no deploy loop on equal/unknown versions.
+function julieBuildCmp(a, b) {
+  const pa = String(a || "").match(/^(\d{4}-\d{2}-\d{2})-(.+)-(\d+)$/);
+  const pb = String(b || "").match(/^(\d{4}-\d{2}-\d{2})-(.+)-(\d+)$/);
+  if (!pa || !pb) return null;
+  if (pa[1] !== pb[1]) return pa[1] < pb[1] ? -1 : 1;
+  if (pa[2] !== pb[2]) return null;
+  const d = Number(pa[3]) - Number(pb[3]);
+  return d === 0 ? 0 : (d < 0 ? -1 : 1);
+}
 async function ownServerRetrySweep(env) {
   const trace = (step, why) => { try { const prev = globalThis.__julieSweepTrace; const log = (prev && prev.at && Date.now() - prev.at < 60000 && Array.isArray(prev.log)) ? prev.log : []; log.push(String(step) + ":" + String(why || "").slice(0, 160)); globalThis.__julieSweepTrace = { at: Date.now(), step, why: String(why || "").slice(0, 200), log: log.slice(-12) }; } catch {} };
   let keys = [];
@@ -30571,15 +30585,46 @@ async function ownServerRetrySweep(env) {
             // match aithe add decision teesukomu.
             trace("latest-build", (latestKnown ? latestBuild : "unknown:" + latestWhy) + " own=" + JULIE_BUILD);
             if (!latestKnown) sweepDbg = "latest-build-unknown-" + latestWhy;
-            let healthyCount = 0, healthyLatest = 0; const oldCode = [];
+            let healthyCount = 0, healthyLatest = 0; const oldCode = []; const poolVers = [];
             for (const sv of cur.servers) {
               const base = String(sv.base || "").replace(/\/+$/, "");
               if (!base) continue;
               try {
                 const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                 const d = r ? await r.json().catch(() => null) : null;
-                if (r && r.ok && d && d.ok === true) { healthyCount++; const ver = String(d.version || ""); if (ver === latestBuild && latestKnown) healthyLatest++; else if (ver !== latestBuild) { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
+                if (r && r.ok && d && d.ok === true) { healthyCount++; const ver = String(d.version || ""); const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m && ver) poolVers.push({ name: m[1], ver }); if (ver === latestBuild && latestKnown) healthyLatest++; }
               } catch {}
+            }
+            if (latestKnown) {
+              for (const pv of poolVers) if (pv.ver !== latestBuild) oldCode.push(pv.name);
+            } else {
+              // speckit-7 stall break: GH latest unknown + pool anni
+              // own build eh unte paatha code silent no-op (backups
+              // speckit-3 lone nilichipoyina gate). Sibling hosts
+              // (primary/divya-app — ee origins code lo already
+              // hardcode unnayi) /api/health-state version chudu:
+              // healthStateProbe 503 lo kuda version isthundhi, so
+              // KV-dead primary kuda thana build cheppagaladhu.
+              // Sibling build own build kante kotthadhi aithe dhaani
+              // kante paatha pool hosts oldCode. Equal/unknown/
+              // incomparable aithe action ledhu (fail-closed).
+              let sibBuild = "", sibWhy = "none";
+              const selfOrigin = String(env.WORKER_URL || globalThis.__julieSelfOrigin || "").replace(/\/+$/, "");
+              for (const sib of ["https://divya.n8n00101.workers.dev", "https://divya-app.n8n00101.workers.dev"]) {
+                if (sib === selfOrigin || cur.servers.some(sv => String(sv.base || "").startsWith(sib))) continue;
+                try {
+                  const r = await fetch(sib + "/api/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+                  const d = r ? await r.json().catch(() => null) : null;
+                  const ver = String((d && d.version) || "");
+                  if (!ver) { sibWhy = "no-version-" + (r ? r.status : "none"); continue; }
+                  if (julieBuildCmp(ver, JULIE_BUILD) === 1 && (!sibBuild || julieBuildCmp(ver, sibBuild) === 1)) { sibBuild = ver; sibWhy = sib.split("://")[1].split(".")[0]; }
+                  else if (!sibBuild) sibWhy = "not-newer:" + ver;
+                } catch (e) { sibWhy = "throw-" + String((e && e.message) || e).slice(0, 40); }
+              }
+              const refBuild = sibBuild || JULIE_BUILD;
+              for (const pv of poolVers) if (julieBuildCmp(pv.ver, refBuild) === -1) oldCode.push(pv.name);
+              trace("sibling-latest", (sibBuild ? sibBuild + " via " + sibWhy : "none:" + sibWhy) + " ref=" + refBuild + " oldCode=" + (oldCode.join(",") || "0"));
+              sweepDbg += sibBuild ? ("+sibling-" + sibBuild) : "+sibling-none";
             }
             const ssNow = selfSafetyState();
             const primaryDead = ssNow.level === "dead" || ssNow.level === "critical"; // mundhu jagratha: critical lone fallback ready, death varaku wait kaadhu
@@ -30606,7 +30651,7 @@ async function ownServerRetrySweep(env) {
                 trace("autobackup-throttled", action + " markerAgeMin=" + Math.round((Date.now() - (mk.at || 0)) / 60000));
                 await dbg(sweepDbg);
               }
-            } else if (!latestKnown) { trace("autobackup-none", "latest unknown, pool own build tho match — next tick retry"); await dbg(sweepDbg); }
+            } else if (!latestKnown) { trace("autobackup-none", "latest unknown, sibling kuda kottha build cheppaledhu — next tick retry"); await dbg(sweepDbg); }
             else trace("autobackup-none", "healthyLatest" + healthyLatest + " oldCode0");
           }
         } catch (e) { trace("healthy-branch-throw", String((e && e.message) || e).slice(0, 120)); sweepDbg = sweepDbg || "healthy-branch-throw"; }
