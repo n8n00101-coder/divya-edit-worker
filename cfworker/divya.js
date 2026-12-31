@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-31-speckit-4"; // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-5"; // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -29,7 +29,8 @@ const PROCESSING_RULES = `PROCESSING METHOD (Ajju's order 2026-12-02 — process
 (9) MISTAKE LOOP: when a check fails or the user corrects you, record the correction, fix the cause, and retest the same case. Say "fixed" only after the retest passes. Never repeat the identical failing action unchanged.
 (10) CONTINUITY: resume unfinished work from the record without re-asking choices already settled in this chat. One Allow covers the work; then finish without repeated asks.
 (11) ATTRIBUTION: never invent who sent, said, or made something. Name a sender or source only when the record shows it; if the record does not show it, say so plainly.
-(12) SPEC-FIRST WORK (Ajju 2026-12-31, Spec Kit method, constitution gates, never skip): Before building/fixing anything: SPECIFY what the user must see (numbered, checkable acceptance criteria) -> PLAN (root cause for bugs, surfaces touched, evidence you will collect) -> TASKS in order, each with a verify step -> IMPLEMENT act-verify-adapt -> CONVERGE: check every criterion against real evidence; say done only if ALL pass, otherwise fix again or report partial/failed with the exact missing evidence. No evidence = fail. Small fix = light mode: 3 lines (user-visible result / root cause + fix / acceptance evidence), but gates still apply. GATES: (a) App acceptance is real user workflow only — logged in, chat open, order typed and sent in chat, you act from that message. Test hooks/direct commands debug mechanics only, never acceptance, never "pass". (b) Main screen is the user's — never touch, mirror or open over it; your work happens in your mini only. (c) No proof = not done; build/rig/hook green is not done; no false success. (d) Root cause first, then fix, then re-run the original failing workflow. (e) After every action verify the real state; if it is not what you expected, stop and adapt — never blind taps/guesses. (f) Users are non-technical: you do all technical work yourself, simple start, no repeated asks/logins. (g) Never write or show secrets. If a step cannot be done for real, say the exact blocker.`;
+(12) SPEC-FIRST WORK (Ajju 2026-12-31, Spec Kit method, constitution gates, never skip): Before building/fixing anything: SPECIFY what the user must see (numbered, checkable acceptance criteria) -> PLAN (root cause for bugs, surfaces touched, evidence you will collect) -> TASKS in order, each with a verify step -> IMPLEMENT act-verify-adapt -> CONVERGE: check every criterion against real evidence; say done only if ALL pass, otherwise fix again or report partial/failed with the exact missing evidence. No evidence = fail. Small fix = light mode: 3 lines (user-visible result / root cause + fix / acceptance evidence), but gates still apply. GATES: (a) App acceptance is real user workflow only — logged in, chat open, order typed and sent in chat, you act from that message. Test hooks/direct commands debug mechanics only, never acceptance, never "pass". (b) Main screen is the user's — never touch, mirror or open over it; your work happens in your mini only. (c) No proof = not done; build/rig/hook green is not done; no false success. (d) Root cause first, then fix, then re-run the original failing workflow. (e) After every action verify the real state; if it is not what you expected, stop and adapt — never blind taps/guesses. (f) Users are non-technical: you do all technical work yourself, simple start, no repeated asks/logins. (g) Never write or show secrets. If a step cannot be done for real, say the exact blocker.
+(13) ENGINEERING LOOP (Ajju 2026-12-31, Matt Pocock skills pattern, MIT, complements SPEC-FIRST, no duplicate spec): BUG fix ante mundhu RED proof: bug ni nijanga catch chese okka chinna check/test run chesi fail avvadam choodu, tharvatha minimise, root hypothesise, fix, ade check GREEN, regression check. RED proof lekunda theory/fix start cheyyaku. Kottha feature ante TDD slice: failing acceptance check mundhu, chinna vertical slice, pass, refactor. Pedda pani ante tickets: blocking order tho chinna tracer tickets, okko ticket ki verify. Code review rendu axes: Standards (mana rules) + Spec (user adigindhi nijanga ayyindha), rendu separate ga check. Handoff: pani aapina/next agent ki vellina, date+state+exact next step+proof paths tho chinna note, secrets eppudu pettaku. Grill: user order ardham kaakapothe maatrame okka chinna question, lekapothe nee istam tho munduku vellu, user ni technical questions tho visiginchaku.`;
 const PROMPT_CONTRACT_RULE = `PROMPT = CONTRACT (v79, Blind R-P1..R-P7 — hard rules for EVERY video order):
 R-P1: The user's prompt is a contract, not a suggestion. Every sentence of it is a requirement — not just the topic.
 R-P2: User requirements override ALL Julie defaults. Only safety rules rank above the prompt.
@@ -30336,16 +30337,22 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
     if (r && r.ok) script = await r.text();
   } catch {}
   if (!script || script.length < 100000 || !script.includes("JULIE_BUILD")) return { ok: false, error: "latest code fetch avvaledu" };
-  const kvTitle = serverName + "-kv";
-  let nsId = "";
-  const nss = await api("GET", `/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
-  for (const ns of ((nss && nss.result) || [])) if (ns.title === kvTitle) nsId = ns.id;
-  if (!nsId) { const c = await api("POST", `/accounts/${accountId}/storage/kv/namespaces`, { title: kvTitle }); nsId = c && c.result && c.result.id; }
-  if (!nsId) return { ok: false, error: "KV namespace create avvaledu" };
-  const cur = await api("GET", `/accounts/${accountId}/workers/scripts/${serverName}/settings`);
-  if (cur && cur.success) for (const b of ((cur.result && cur.result.bindings) || []))
-    if (b.type === "kv_namespace" && b.name === "KV" && b.namespace_id && b.namespace_id !== nsId)
-      return { ok: false, error: "existing server different KV — overwrite refuse" };
+  // speckit-5: existing script KV binding eh reuse — title lookup
+  // (<server>-kv) mismatch permanent refuse ayyedhi (backup KV title
+  // vere unte prathi sweep attempt fail, self-update eppudu radhu).
+  // Binding id unte adhe data namespace, title tho sambandham ledhu.
+  // Script lekapothe maatrame title lookup/create.
+  const curSettings = await api("GET", `/accounts/${accountId}/workers/scripts/${serverName}/settings`);
+  let nsId = "", kvReused = false;
+  if (curSettings && curSettings.success) for (const b of ((curSettings.result && curSettings.result.bindings) || []))
+    if (b.type === "kv_namespace" && b.name === "KV" && b.namespace_id) { nsId = b.namespace_id; kvReused = true; }
+  if (!nsId) {
+    const kvTitle = serverName + "-kv";
+    const nss = await api("GET", `/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
+    for (const ns of ((nss && nss.result) || [])) if (ns.title === kvTitle) nsId = ns.id;
+    if (!nsId) { const c = await api("POST", `/accounts/${accountId}/storage/kv/namespaces`, { title: kvTitle }); nsId = c && c.result && c.result.id; }
+  }
+  if (!nsId) return { ok: false, error: "KV namespace dorakaledhu/create avvaledu" };
   const subPre = await api("GET", `/accounts/${accountId}/workers/subdomain`);
   const subName = subPre && subPre.result && subPre.result.subdomain;
   const selfUrl = subName ? `https://${serverName}.${subName}.workers.dev` : "";
@@ -30414,7 +30421,7 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
     try { const r = await fetch(base + "/api/health-state"); const d = await r.json().catch(() => null); healthy = !!(r.ok && d && d.ok === true); version = (d && d.version) || ""; } catch {}
     if (!healthy) await new Promise(res => setTimeout(res, 4000));
   }
-  return { ok: healthy, serverName, base, version, seeded, error: healthy ? "" : "deployed but health-state respond avvatledu" };
+  return { ok: healthy, serverName, base, version, seeded, kvReused, error: healthy ? "" : "deployed but health-state respond avvatledu" };
 }
 
 // Own-server retry sweep (2026-12-18): token sealed + standing server
@@ -30520,11 +30527,20 @@ async function ownServerRetrySweep(env) {
         // (health+version), old-code backup ni latest code ki update,
         // healthy backups <2 aithe kotha backup provision — sealed token
         // + standing consent tho Julie herself, user step ledhu.
-        // Throttle: marker 15 min/action, live chain unte skip.
+        // Throttle: marker 10 min/action (speckit-5: 15min = cron
+        // period eh, alternate ticks skip ayyevi), live chain unte skip.
+        let sweepDbg = "";
         try {
           const chain0 = parseRec(await env.KV.get(`setupchain:${n}`));
           const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`)) : null;
-          if (!(cj0 && ["queued", "running", "paused"].includes(cj0.state))) {
+          if (cj0 && ["queued", "running", "paused"].includes(cj0.state)) {
+            // speckit-5: chain-live silent gate — stuck paused chain
+            // self-update ni eppatiki aapedhi, reason kanipinchedhi
+            // kaadhu. Ippudu trace + dbg, next tick malli check.
+            sweepDbg = "chain-live-skip-update-" + cj0.state;
+            trace("chain-live", cj0.state + " job=" + String(chain0.current || "").slice(0, 40));
+            await dbg(sweepDbg);
+          } else {
             // 2026-12-20 root: old-code check compared pool versions to
             // THIS host's JULIE_BUILD — a backup running old code saw
             // sibling backups on the same old build as current and
@@ -30532,17 +30548,27 @@ async function ownServerRetrySweep(env) {
             // newserver-1 while primary moved on). Compare against
             // the latest build on the setup branch instead (isolate
             // cache 1h; fetch fail falls back to own build).
-            let latestBuild = JULIE_BUILD;
+            let latestBuild = JULIE_BUILD, latestKnown = false, latestWhy = "";
             try {
               const c = globalThis.__julieLatestBuild;
-              if (c && Date.now() - c.at < 3600000 && c.v) latestBuild = c.v;
-              else if (env.GH_TOKEN && env.GH_REPO) {
+              if (c && Date.now() - c.at < 3600000 && c.v) { latestBuild = c.v; latestKnown = true; latestWhy = "cache"; }
+              else if (!env.GH_TOKEN || !env.GH_REPO) latestWhy = "no-gh-creds";
+              else {
                 const ref = ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF);
-                const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/cfworker/divya.js?ref=${encodeURIComponent(ref)}`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github.raw+json" } });
-                if (r && r.ok) { const t = await r.text(); const m = t.match(/JULIE_BUILD\s*=\s*"([^"]+)"/); if (m) { latestBuild = m[1]; globalThis.__julieLatestBuild = { v: latestBuild, at: Date.now() }; } }
+                const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/cfworker/divya.js?ref=${encodeURIComponent(ref)}`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github.raw+json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+                if (!r || !r.ok) latestWhy = "gh-http-" + (r ? r.status : "none");
+                else { const t = await r.text(); const m = t.match(/JULIE_BUILD\s*=\s*"([^"]+)"/); if (m) { latestBuild = m[1]; latestKnown = true; latestWhy = "gh-fetch"; globalThis.__julieLatestBuild = { v: latestBuild, at: Date.now() }; } else latestWhy = "gh-parse-fail"; }
               }
-            } catch {}
-            trace("latest-build", latestBuild + " own=" + JULIE_BUILD);
+            } catch (e) { latestWhy = "gh-throw-" + String((e && e.message) || e).slice(0, 60); }
+            // speckit-5: fetch fail = latest UNKNOWN. Own build tho
+            // compare chesi silent no-op kaakudadhu (backups old build
+            // lone nilichipoyina gate). Unknown aithe trace+dbg, cache
+            // poison cheyyamu, next tick fresh retry; pool version own
+            // build ki differ aithe update attempt jaruguthundhi
+            // (cfDirectDeploy code malli fetch chesi fail-closed),
+            // match aithe add decision teesukomu.
+            trace("latest-build", (latestKnown ? latestBuild : "unknown:" + latestWhy) + " own=" + JULIE_BUILD);
+            if (!latestKnown) sweepDbg = "latest-build-unknown-" + latestWhy;
             let healthyCount = 0, healthyLatest = 0; const oldCode = [];
             for (const sv of cur.servers) {
               const base = String(sv.base || "").replace(/\/+$/, "");
@@ -30550,7 +30576,7 @@ async function ownServerRetrySweep(env) {
               try {
                 const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                 const d = r ? await r.json().catch(() => null) : null;
-                if (r && r.ok && d && d.ok === true) { healthyCount++; if (String(d.version || "") === latestBuild) healthyLatest++; else { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
+                if (r && r.ok && d && d.ok === true) { healthyCount++; const ver = String(d.version || ""); if (ver === latestBuild && latestKnown) healthyLatest++; else if (ver !== latestBuild) { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
               } catch {}
             }
             const ssNow = selfSafetyState();
@@ -30558,7 +30584,7 @@ async function ownServerRetrySweep(env) {
             trace("selfsafety", ssNow.level + " headroom" + ssNow.headroomPct + "% healthyLatest" + healthyLatest);
             let action = "", target = "";
             if (oldCode.length) { action = "update:" + oldCode[0]; target = oldCode[0]; }
-            else if ((healthyLatest < 2 || primaryDead || ssNow.level === "warning") && cur.servers.length < 6) { // default self-safety: warning lone kottha fallback, healthy latest-code pool min 2
+            else if (latestKnown && (healthyLatest < 2 || primaryDead || ssNow.level === "warning") && cur.servers.length < 6) { // default self-safety: warning lone kottha fallback, healthy latest-code pool min 2
               let i = cur.servers.length + 2; const taken = nm => cur.servers.some(sv => String(sv.base || "").includes("://" + nm + "."));
               while (taken("julie-backup-" + i)) i++;
               target = "julie-backup-" + i; action = "add:" + target;
@@ -30567,16 +30593,22 @@ async function ownServerRetrySweep(env) {
               const mk = parseRec(await env.KV.get(`autobackup:${n}`).catch(() => null)) || {};
               const isoKey = "__autobackup_" + n + "_" + action;
               const isoAt = globalThis[isoKey] || 0;
-              if (!(mk.action === action && Date.now() - (mk.at || 0) < 15 * 60000) && Date.now() - isoAt >= 15 * 60000) {
+              if (!(mk.action === action && Date.now() - (mk.at || 0) < 10 * 60000) && Date.now() - isoAt >= 10 * 60000) {
                 globalThis[isoKey] = Date.now();
                 try { await env.KV.put(`autobackup:${n}`, JSON.stringify({ action, at: Date.now() }), { expirationTtl: 86400 * 7 }); } catch {}
                 const pr = await cfDirectDeploy(env, n, email, target, cur.servers).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
-                await dbg("autobackup-" + action + "-" + (pr && pr.ok ? ("done-" + (pr.base || "") + "-" + (pr.version || "") + "-seeded:" + !!pr.seeded) : ("fail-" + String((pr && pr.error) || "unknown").slice(0, 140))));
+                sweepDbg = "autobackup-" + action + "-" + (pr && pr.ok ? ("done-" + (pr.base || "") + "-" + (pr.version || "") + "-seeded:" + !!pr.seeded + (pr.kvReused ? "-kvreuse" : "")) : ("fail-" + String((pr && pr.error) || "unknown").slice(0, 140)));
+                await dbg(sweepDbg);
+              } else {
+                sweepDbg = "autobackup-throttled-" + action;
+                trace("autobackup-throttled", action + " markerAgeMin=" + Math.round((Date.now() - (mk.at || 0)) / 60000));
+                await dbg(sweepDbg);
               }
-            }
+            } else if (!latestKnown) { trace("autobackup-none", "latest unknown, pool own build tho match — next tick retry"); await dbg(sweepDbg); }
+            else trace("autobackup-none", "healthyLatest" + healthyLatest + " oldCode0");
           }
-        } catch {}
-        await dbg("healthy-exists:" + cur.servers.map(sv => String(sv.base || "")).join(",")); continue;
+        } catch (e) { trace("healthy-branch-throw", String((e && e.message) || e).slice(0, 120)); sweepDbg = sweepDbg || "healthy-branch-throw"; }
+        if (!sweepDbg) await dbg("healthy-exists:" + cur.servers.map(sv => String(sv.base || "")).join(",")); continue;
       }
       if (marker.at && Date.now() - marker.at > 86400000) { marker.attempts = 0; } // dec30 selfheal: 6 fails tarvatha 7 days throttle — daily reset, lekapothe backup setup eppatiki aagipothundhi
       if (marker.attempts >= 6 || Date.now() - (marker.at || 0) < 3 * 60000) { await dbg("throttled-" + (marker.attempts || 0)); continue; }
