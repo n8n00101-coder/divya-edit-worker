@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-31-speckit-1"; // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2026-12-31-speckit-2"; // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -2627,7 +2627,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   if (awReply) { const li2 = h.map(m => m.role).lastIndexOf("user"); if (li2 >= 0) h[li2] = { role: "user", content: redactAwaitingAnswer(h[li2].content) }; h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   // Explicit setup/app/video-link orders (and a pending-consent "sare")
   // outrank image/visual/upload/browse/deploy/setup-question/create.
-  { const ex = await explicitChatReply(env, u, cleanText || text, lang, "app");
+  { const ex = await explicitChatReply(env, u, cleanText || text, lang, "app").catch(e => ({ reply: (lang === "en" ? "That order hit a server error before it could start (" : "Aa order start avvakamundhu server error vachindhi (") + String((e && e.message) || e).slice(0, 120) + (lang === "en" ? "). Nothing was faked — say the order once more and I will retry myself." : "). Fake em cheyyaledhu — order okkasari malli cheppu, nene retry chestha."), intent: "explicit-error", pending: true, setup_started: false })); // dec31 step3fix: explicit throw bare HTTP500 ga vellakudadhu
     if (ex) { h.push({ role: "assistant", content: ex.reply }); await remember(env, u.n, h); return { video_started: false, premium_required: false, brain: u.via || "shared", ...ex }; } }
   // v121: an image order makes a real image here — never the brain
   // (which would claim one) and never the video path.
@@ -10120,9 +10120,9 @@ async function explicitPreemptPaused(env, user, opts = {}) { // dec25 1749b: for
   // explicit start cheyu.
   const noCurrentStale = !!(!cur && pend.at && Date.now() - pend.at >= 60000);
   if (!noCurrentStale && (!cur || (cur.state !== "paused" && cur.state !== "paused-phone" && !runningDefaults))) return false;
-  if (cur.userInput && cur.awaiting && cur.userInput.askId === cur.awaiting.id) return false;
-  if (cur.verifyLink || cur.verifyCode || cur.smsCode) return false;
-  if (cur.resumedAt && cur.resumedAt > (cur.pausedAt || 0)) return false;
+  if (cur && cur.userInput && cur.awaiting && cur.userInput.askId === cur.awaiting.id) return false; // dec31 step3fix: noCurrentStale lo cur null — guard lekunda throw
+  if (cur && (cur.verifyLink || cur.verifyCode || cur.smsCode)) return false;
+  if (cur && cur.resumedAt && cur.resumedAt > (cur.pausedAt || 0)) return false;
   const kind = !cur ? "no-current" : (cur.state === "paused" || cur.state === "paused-phone") ? (cur.pauseReason || "phone") : "running-defaults";
   if (cur) { cur.state = "failed"; cur.note = `paused-${kind} — explicit order queue priority, defaults leg park chesa, explicit tharvatha resume avuthundhi.`; cur.upd = Date.now();
   await env.KV.put(`setupjob:${cur.job}`, JSON.stringify(cur), { expirationTtl: 86400 * 7 }).catch(() => {}); }
@@ -14553,7 +14553,7 @@ async function setupDispatch(env, job, provider, browser, hostOrigin, explicit) 
   }
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, reason: "setup machine config ledhu (GH_TOKEN/GH_REPO binding missing)", callbackHost: cbHost || "vars-fallback" };
   const t0 = Date.now();
-  const dispA = async (inp) => fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF), inputs: inp }) }).catch(() => null);
+  const dispA = async (inp) => fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF), inputs: inp }), signal: AbortSignal.timeout(15000) }).catch(() => null); // dec31 step3fix: unbounded GH fetch chat ni ~90s hang chesi 500 ichindhi
   let r = await dispA(inputs);
   if (r && r.status === 422 && inputs.worker_url) { const inp2 = { ...inputs }; delete inp2.worker_url; r = await dispA(inp2); } // dec21 route-A: old workflow ref lacks worker_url input
   if (!r || r.status !== 204) return { ok: false, reason: "dispatch failed" + (r ? " (GitHub " + r.status + ")" : " (network)"), callbackHost: cbHost || "vars-fallback" };
@@ -14568,7 +14568,7 @@ async function setupDispatch(env, job, provider, browser, hostOrigin, explicit) 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       if (attempt) await new Promise((s) => setTimeout(s, 1500));
-      const lr = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/runs?event=workflow_dispatch&per_page=5`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" } });
+      const lr = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/runs?event=workflow_dispatch&per_page=5`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) }); // dec31 step3fix
       if (lr.ok) {
         const runs = (await lr.json()).workflow_runs || [];
         const mine = runs.find((x) => Date.parse(x.created_at || "") >= t0 - 10000);
@@ -25946,6 +25946,7 @@ async function multicloudSetup(env, u, wantProvider, refused, lang) {
   if (RUNNER_SINGLE_PROVIDERS.includes(prov.id)) {
     const email = await chatUserEmail(env, u).catch(() => "");
     let runnerOk = false, runnerJob = null, runnerNote = "";
+    const startRunnerMc = async () => {
     if (email) {
       const chain0 = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
       const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`).catch(() => null)) : null;
@@ -25967,6 +25968,22 @@ async function multicloudSetup(env, u, wantProvider, refused, lang) {
         else if (!runnerNote) { const fin = parseRec(await env.KV.get(`setupdone:${u.n}`).catch(() => null)); runnerNote = (fin && fin.failReason && fin.failReason[prov.id]) || "runner job start avvaledu"; }
       }
     } else runnerNote = "account email ledhu";
+    return { runnerOk, runnerJob, runnerNote };
+    };
+    // dec31 step3fix root: fresh-user PA order inline ga defaults
+    // preempt + chain finalize + waSetupStart + GH dispatch anni okka
+    // chat invocation lone jarigayi (local lone signup+order+status
+    // 567 KV gets + 676 DO req) — prod lo ~90s tarvatha HTTP 500, rendu
+    // sarlu reproducible. Hanzo order agentmail leg maatrame inline
+    // kabatti fast 200. Ippudu 25s budget: lopala ayithe ade reply;
+    // lekapothe waitUntil lo continue, order reply pending-started ga
+    // ventane vasthundhi, job status poll lo kanipisthundhi. Fake
+    // started kaadhu: pending record + note exact ga chepthundhi.
+    { const startP = startRunnerMc().catch(e => ({ runnerOk: false, runnerJob: null, runnerNote: String((e && e.message) || e).slice(0, 120) }));
+      const raced = await Promise.race([startP, new Promise(res => setTimeout(() => res(null), 25000))]);
+      if (raced) { runnerOk = raced.runnerOk; runnerJob = raced.runnerJob; runnerNote = raced.runnerNote; }
+      else { const ctxMc = globalThis.__julieCtx; if (ctxMc && ctxMc.waitUntil) ctxMc.waitUntil(startP); else startP.catch(() => {});
+        runnerOk = true; runnerJob = null; runnerNote = "start background lo nadusthundhi — job inka create avuthundhi, progress status lo kanipisthundhi, malli order ivvakkarledhu"; } }
     if (runnerOk) {
       const rec2 = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", executor: "setup-runner", setupJob: runnerJob, nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (re-order/status advances)" });
       // dec26 0449b live bug: gmail-connect provider (PA) order reply lo
@@ -27493,6 +27510,32 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
       // grant — advance the chain here too, then re-read both records
       // so the status below reports the NEW current job, not the corpse.
       if (cur && cur.state === "failed") { try { if (await chainFailAdvance(env, cur)) { await setupStartNext(env, u.n); chain = parseRec(await env.KV.get(`setupchain:${u.n}`)); if (chain && chain.current) cur = parseRec(await env.KV.get(`setupjob:${chain.current}`)) || cur; } } catch {} }
+    }
+    // dec31 step3fix (step4 Hanzo gap): hanzoWorkerProvision waitUntil
+    // lo 180s mail poll — CF waitUntil budget (~30s) tarvatha kill,
+    // job running lone orphan, progress kanipinchadhu. Status poll
+    // stale (>60s upd ledhu) hanzo job ni okkasari re-drive chesthundhi
+    // (upd stamp mundhu, double-drive guard); code malli request
+    // avuthundhi kaani orphan job ki ade okkate route.
+    if (cur && cur.provider === "hanzo" && cur.state === "running" && Date.now() - (cur.upd || cur.at || 0) > 60000) {
+      try {
+        cur.upd = Date.now(); cur.note = "Hanzo code kosam malli try chesthunna — progress ikkade kanipisthundhi.";
+        await env.KV.put(`setupjob:${cur.job}`, JSON.stringify(cur), { expirationTtl: 86400 * 2 }).catch(() => {});
+        const jobH = cur.job, recH = { ...cur }, chainH = chain;
+        const runH = (async () => {
+          const r = await hanzoWorkerProvision(env, u.n, chainH, recH.email).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
+          const chain2 = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null)) || chainH;
+          chain2.failReason = chain2.failReason || {};
+          if (r.ok) { if (!chain2.done.includes("hanzo")) chain2.done.push("hanzo"); delete chain2.failReason.hanzo; recH.state = "done"; recH.step = "key saved"; recH.note = ""; }
+          else { if (!chain2.failed.includes("hanzo")) chain2.failed.push("hanzo"); chain2.failReason.hanzo = r.error || "Hanzo worker flow fail"; recH.state = "failed"; recH.step = "api-signup"; recH.note = chain2.failReason.hanzo; }
+          recH.upd = Date.now();
+          await env.KV.put(`setupjob:${jobH}`, JSON.stringify(recH), { expirationTtl: 86400 * 2 }).catch(() => {});
+          if (chain2.current === jobH) chain2.current = null;
+          await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain2), { expirationTtl: 86400 * 7 }).catch(() => {});
+          await setupStartNext(env, u.n).catch(() => {});
+        })();
+        const ctxH2 = globalThis.__julieCtx; if (ctxH2 && ctxH2.waitUntil) ctxH2.waitUntil(runH); else runH.catch(() => {});
+      } catch {}
     }
     const gmail = await gmailStateFor(env, u.n, cur).catch(() => null);
     let state = setupStateFor(chain, cur, null, keys);
