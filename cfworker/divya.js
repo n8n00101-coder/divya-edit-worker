@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-8"; // degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-9"; // paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -11459,6 +11459,9 @@ function setupPauseLine(reason, lang, mailFetch) {
   // (inbox count 0) unnapudu link vachindhi claim tappu — inka
   // kanipinchaledhu, check chesthunna ani honest ga cheppali.
   if (mailFetch === "no-mail-yet") return en ? "Email verification is waiting — the mail has not appeared in the inbox yet, I am still checking myself. When it arrives I will open the link myself; don't tap it." : "Email verification wait chesthundhi — mail inka inbox lo kanipinchaledhu, nene check chesthunna. Vachaka link nene open chestha, nuvvu tap cheyyaku.";
+  // jan1 speckit-9: kitten/agentmail feed error leda mail lo link
+  // dorakaledhu — link vachindhi claim tappu, honest ga cheppali.
+  if (["kitten-error", "agentmail-error", "mail-no-link", "gmail-error", "needs-scope", "api-not-enabled"].includes(mailFetch || "")) return en ? "Email verification is waiting, but I could not read the verification mail myself — I have routed this step to mini on your phone, Julie will finish it there; don't tap any link." : "Email verification wait chesthundhi, kaani verification mail nene chadavaledhu — ee step ni nee phone mini ki route chesa, Julie akkade complete chesthundhi; link nuvvu tap cheyyaku.";
   return en ? "The verification link was sent to your email — don't tap it. Julie will open it and sign in; if it doesn't arrive, use Take control." : "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi. Mail rakapothe Take control vadu.";
 }
 function setupMissingKeyReply(lang) {
@@ -25028,6 +25031,35 @@ async function fetchVerifyLinkTok(tok, provider, job, chainAt, opts) {
   }
   return { ok: false, reason: sawMatch ? "mail-no-link" : "no-mail-yet" };
 }
+// jan1 speckit-9 ROOT (Moonshot paused-email mini ki vellaledhu):
+// mini routing kevalam runner progress POST lone undedhi. First
+// paused post ki mailFetch inka set avvaledhu (feed pause tharvatha
+// runner/status poll lo run avuthundhi), runner note regex match
+// avvaledhu, kitten-error/agentmail-error/mail-no-link gate list
+// lone levu — tharvatha feed fail ayina route chese path eh ledhu,
+// job paused-email lone nilichipoyedhi. Ippudu okka helper: progress
+// POST + mail feed rendu vaadathayi. Dedupe: miniPauseKind+miniTaskId
+// live task unte malli create cheyyadhu (60s recheck throttle, KV
+// quota); paatha mini task done/failed ayyi job inka paused unte
+// kotthadhi route avuthundhi. chatPhoneTaskCreate provider dedupe
+// second guard.
+async function miniRouteForPausedJob(env, rec, kind, jobId) {
+  try {
+    if (!rec || !kind || !SETUP_PROVIDERS[rec.provider]) return false;
+    if (Array.isArray(rec.instantParallel) && rec.instantParallel.length) return false;
+    if (rec.miniPauseKind === kind && rec.miniTaskId) {
+      if (Date.now() - (rec.miniRouteAt || 0) < 60000) return false;
+      const t = parseRec(await env.KV.get(`phonetask:${rec.user}:${rec.miniTaskId}`).catch(() => null));
+      rec.miniRouteAt = Date.now();
+      if (t && t.state !== "done" && t.state !== "failed") return false;
+    }
+    const pt = await chatPhoneTaskCreate(env, rec.user, keysQueueGoal(rec.provider) + (kind === "email" ? ` Runner browser verification mail kosam aagindhi, mail feed chadavaledhu — nee phone/mini browser lo ee provider sign-in/verification step Julie ne complete cheyu (verification mail Gmail lo unte akkada link Julie ne tap cheyu); sign-in/Yes tap maatrame user pani, password type cheyyaku, migilina anni Julie dhe.` : ` Runner browser ${rec.pauseReason || kind} wall meedha aagindhi — nee phone/mini browser lo ee step pass avuthundhi; captcha aithe teach-first: modata simple Telugu lo nerpinchi, user answer Julie ne enter cheyu, solve/bypass cheyyaku; sign-in/Yes tap maatrame user pani, migilina anni Julie dhe.`), { keysProvider: rec.provider, label: "paused-" + kind + ":" + rec.provider }).catch(() => null);
+    if (!pt) return false;
+    rec.miniTaskId = pt.id; rec.miniPauseKind = kind; rec.miniRouteAt = Date.now();
+    rec.phoneHandoff = { provider: rec.provider, job: jobId || rec.job || "", state: "paused-" + kind, phoneTask: pt.id, at: Date.now() };
+    return true;
+  } catch { return false; }
+}
 async function maybeFeedVerifyLink(env, job, chainAt) {
   // Throttled (45s) feed attempt for a job paused on email verification.
   // Success: verifyLink/verifyCode set, job flips back to running (the
@@ -25086,6 +25118,15 @@ async function maybeFeedVerifyLink(env, job, chainAt) {
           job.note = "email verification — Gmail connect ledu leda grant expired; connect chesthe link feed chesi ikkada nunchi resume chestha, pani save ayyindhi.";
         }
       } else if (job.mailDead) job.mailDead = 0;
+      // jan1 speckit-9: mail feed chadavaledhu ante ade kshanam mini
+      // egress route (progress POST kosam wait cheyyaku — first pause
+      // post ki mailFetch undadhu, heartbeat raakapovachu). Unreadable
+      // reasons ventane; no-mail-yet 3 tries tharvatha maatrame
+      // (silent-reject class — mail vasthe feed eh resume chesthundhi,
+      // mundhe mini task spam cheyyaku).
+      const mailUnreadable9 = ["no-gmail-token", "gmail-expired", "gmail-error", "kitten-error", "agentmail-error", "mail-no-link", "needs-scope", "api-not-enabled"].includes(job.mailFetch || "");
+      const mailSilent9 = job.mailFetch === "no-mail-yet" && (job.mailTries || 0) >= 3;
+      if (job.state === "paused" && (mailUnreadable9 || mailSilent9)) await miniRouteForPausedJob(env, job, "email", job.job);
     }
     job.upd = Date.now();
     await env.KV.put(`setupjob:${job.job}`, JSON.stringify(job), { expirationTtl: 86400 * 7 });
@@ -25178,7 +25219,7 @@ async function gmailStateFor(env, n, job) {
   if (mf === "api-not-enabled") return { state: "api-not-enabled", provider };
   if (mf === "no-mail-yet") return { state: "no-mail-yet", provider };
   if (mf === "mail-no-link") return { state: "no-link", provider }; // v50 (X4): mail arrived but carried no usable link — say so, never "no mail"
-  if (mf === "gmail-error") return { state: "error", provider };
+  if (mf === "gmail-error" || mf === "kitten-error" || mf === "agentmail-error") return { state: "error", provider }; // jan1 speckit-9: own-inbox feed error ni no-token ani tappu cheppaku
   // v97: "has a Gmail grant" = ANY connected account grants Gmail.
   const gidx2 = await gAccts(env, n);
   if (!gidx2.list.some(a => a.gmail)) return { state: "no-token", provider };
@@ -29770,12 +29811,9 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // chadavaledhu (no-gmail-token/gmail-expired) ante mini lo Gmail
     // open chesi verification link Julie ne tap chesthundhi; feed
     // pani chesthunte mini avasaram ledhu.
-    const miniPauseKindB = ["signin", "captcha"].includes(rec.pauseReason || "") ? rec.pauseReason : (rec.pauseReason === "email" && (["no-gmail-token", "gmail-expired", "no-mail-yet", "gmail-error"].includes(rec.mailFetch || "") || /raaledhu|silent-reject|mail.*ledhu/i.test(String(rec.note || ""))) ? "email" : ""); // dec30 keysroot: Moonshot silent-reject mailFetch ok/empty unna mini task raaledhu
+    const miniPauseKindB = ["signin", "captcha"].includes(rec.pauseReason || "") ? rec.pauseReason : (rec.pauseReason === "email" && (["no-gmail-token", "gmail-expired", "no-mail-yet", "gmail-error", "kitten-error", "agentmail-error", "mail-no-link", "needs-scope", "api-not-enabled"].includes(rec.mailFetch || "") || /raaledhu|silent-reject|mail.*ledhu/i.test(String(rec.note || ""))) ? "email" : ""); // dec30 keysroot + jan1 speckit-9 kitten/agentmail/mail-no-link gate
     let miniTaskMade = false; // dec30 dedupefix-1: miniPauseKind mark save avvakapothe heartbeat duplicates
-    if (state === "paused" && miniPauseKindB && SETUP_PROVIDERS[rec.provider] && !(Array.isArray(rec.instantParallel) && rec.instantParallel.length) && rec.miniPauseKind !== miniPauseKindB) {
-      const ptEla = await chatPhoneTaskCreate(env, rec.user, keysQueueGoal(rec.provider) + (miniPauseKindB === "email" ? ` Runner browser verification mail kosam aagindhi, mail feed chadavaledhu — nee phone/mini browser lo Gmail open chesi verification mail lo link Julie ne tap cheyu; sign-in/Yes tap maatrame user pani, password type cheyyaku, migilina anni Julie dhe.` : ` Runner browser ${rec.pauseReason} wall meedha aagindhi — nee phone/mini browser lo ee step pass avthundhi; captcha aithe teach-first: modata simple Telugu lo nerpinchi, user answer Julie ne enter cheyu, solve/bypass cheyyaku; sign-in/Yes tap maatrame user pani, migilina anni Julie dhe.`), { keysProvider: rec.provider, label: "paused-" + miniPauseKindB + ":" + rec.provider } /* dec30 labelfix-2 paused label lo provider kuda */).catch(() => null);
-      if (ptEla) { rec.miniTaskId = ptEla.id; rec.miniPauseKind = miniPauseKindB; rec.phoneHandoff = { provider: rec.provider, job, state: "paused-" + miniPauseKindB, phoneTask: ptEla.id, at: Date.now() }; miniTaskMade = true; }
-    }
+    if (state === "paused" && miniPauseKindB) miniTaskMade = await miniRouteForPausedJob(env, rec, miniPauseKindB, job); // jan1 speckit-9: feed path tho okka helper, dedupe helper lone
     const meaningful = miniTaskMade || state !== prevState || rec.step !== prevStep || rec.note !== prevNote || askChanged || pauseDue115 || state === "done" || state === "failed" || state === "stopped" || state === "unverified";
     if (meaningful || Date.now() - prevUpd > 20000) await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
     // v109: a pause with NO structured ask (an email-verification
