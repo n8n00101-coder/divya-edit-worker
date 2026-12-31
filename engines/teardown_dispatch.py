@@ -31,24 +31,8 @@ _PATTERNS = (
     r"\bcutaway\b",
 )
 
-# Known hero dims ONLY where a workspace record states them.
-# Unknown dims stay None = research owed, never guessed.
-KNOWN_HEROES = {
-    "human": {"label_m": 1.75, "exact": True, "checklist_floor": 25,
-              "asset": "asset-library/starter/human/makehuman_base.obj (CC0)"},
-    "burj khalifa": {"label_m": 828, "exact": True, "checklist_floor": 25,
-                     "asset": None},  # no CC0 exact; own blueprint model owed
-    "whale": {"label_m": 30, "exact": False, "checklist_floor": 25,
-              "asset": None},  # exact blue-whale CC0 not verified
-    "car": {"label_m": None, "exact": True, "checklist_floor": 25,
-            "asset": None},  # named-car dims = manual research owed
-    "house": {"label_m": None, "exact": True, "checklist_floor": 20,
-              "asset": None},
-    "stadium": {"label_m": None, "exact": False, "checklist_floor": 20,
-                "asset": None},
-    "asteroid": {"label_m": None, "exact": False, "checklist_floor": 20,
-                 "asset": None},
-}
+from engines.teardown_skillpack import HEROES as _PACK
+KNOWN_HEROES={k:{"label_m":v["label_m"],"exact":v["exact"],"checklist_floor":v["floor"],"asset":v["asset"]} for k,v in _PACK.items()}
 
 GATES = ("G0", "G1", "G2a", "G2b", "G2c", "G2d", "G2e", "G2f",
          "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G12")
@@ -76,8 +60,8 @@ def build_manifest(brief, legs=None):
     for name in parse_heroes(brief):
         h = dict(KNOWN_HEROES[name])
         h["name"] = name
-        h["checklist_items"] = 0      # filled by research leg, pre-model
-        h["reference_photos"] = 0     # >=2 per hero required (G2b)
+        h["checklist_items"] = _PACK[name]["checklist"]  # skillpack audit list
+        h["reference_photos"] = _PACK[name]["refs"]
         heroes.append(h)
     return {
         "kind": "teardown_size",
@@ -88,7 +72,7 @@ def build_manifest(brief, legs=None):
             "render_kaggle": bool(legs.get("render_kaggle")),
             "voice": bool(legs.get("voice")),
             "assets": bool(legs.get("assets")),
-            "research": bool(legs.get("research")),
+            "research": bool(legs.get("research", True)),  # skillpack dims/refs
         },
         "delivery_rule": "all gates pass or no delivery; "
                          "correct numbers + wrong shape = FAIL",

@@ -24,8 +24,7 @@ assert is_teardown_order("compare the sizes of a human and a whale")
 m = build_manifest(ORDER)
 problems = validate_manifest(m)
 joined = " | ".join(problems)
-for needle in ("render leg", "voice leg", "research leg",
-               "car: labelled dimension owed", "checklist", "reference photos"):
+for needle in ("render leg", "voice leg", "car: no verified"):  # skillpack fills dims/checklist/refs/research
     assert needle in joined, (needle, problems)
 # Human asset exists (MakeHuman CC0) -> no asset blocker for human.
 assert "human: no verified" not in joined, problems
