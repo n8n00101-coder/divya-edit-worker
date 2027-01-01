@@ -38,6 +38,12 @@ def load_job():
     # ytupload leg (runner channel only) — mask it like every secret.
     if j.get("yt_token"):
         print(f"::add-mask::{str(j['yt_token']).strip()}")
+    # GitHub render leg token (sealed user token, runner channel
+    # only): mask it, hand to engines/gh_render via env, never log.
+    _ght = j.get("GH_RENDER_TOKEN") or j.get("GH_TOKEN")
+    if _ght:
+        print(f"::add-mask::{str(_ght).strip()}")
+        os.environ["JULIE_GH_RENDER_TOKEN"] = str(_ght).strip()
     os.environ["WA_TOKEN"] = str(j.get("WA_TOKEN") or "")
     os.environ["WA_PHONE_ID"] = str(j.get("PHONE_ID") or "")
     os.environ["GROQ_KEY"] = str(j.get("GROQ_KEY") or "")
@@ -536,9 +542,13 @@ async def videogen_job(j, wa, note):
             app_state("running", f"Kaggle GPU lo video render avthundhi ({st})…")
 
     app_state("running", "Kaggle GPU lo video render start ayyindhi…")
+    ov = {"model_id": preferred} if preferred else {}
+    if j.get("image_b64"):
+        ov["image_b64"] = j["image_b64"]  # jan1 pixel i2v: start image
+        ov["model_id"] = "wan22-ti2v-5b"
     out = await asyncio.to_thread(
         vg.run_videogen, prompt, kaggle=client,
-        cfg_overrides=({"model_id": preferred} if preferred else None),
+        cfg_overrides=(ov or None),
         on_status=on_status)
     if not out.get("ok"):
         reason = out.get("reason") or "error"
@@ -898,9 +908,78 @@ async def teardown_job(j, wa, note):
     wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"),
                       f"teardown_{JOB}")
     os.makedirs(wd, exist_ok=True)
+    # Concept-builder leg (2027-01-01): engine/appliance explainer
+    # order -> checklist/reference plan -> module (generated or
+    # existing hand module) -> QC stills -> QC verdict. QC stills
+    # are not delivery; no fake video, exact owed legs reported.
+    # Generated concepts only: Stirling/Archimedes hand modules
+    # fall through to the GitHub parallel-chunk video leg below.
+    from engines.concept_builder import SPECS as _CSPECS
+    from engines.concept_builder import parse_concept as _pc
+    from engines.concept_builder import run_concept
+    if _pc(j.get("brief") or "") in _CSPECS:
+        import asyncio as _aio
+        res = await _aio.to_thread(run_concept, j.get("brief") or "", wd)
+        print("concept leg", res["plan"].get("concept"), "ok", res["ok"],
+              "pngs", res.get("pngs"), "qc", res.get("qc_failures"),
+              flush=True)
+        if not res["ok"]:
+            app_state("failed", "Concept 3D QC fail — fake video ivvanu: "
+                      + "; ".join(res.get("qc_failures")
+                                  or res.get("blockers") or [])[:240])
+            return
+        # QC stills pass -> automatic HD video leg (2027-01-01):
+        # generated blend -> GitHub parallel chunks -> CRF16 -> QC.
+        from engines import gh_render as _gh2
+        _concept2 = res["plan"]["concept"]
+        _blend = os.path.join(wd, _concept2 + ".blend")
+        _st = _gh2.status()
+        if not _st["ready"]:
+            app_state("failed", "Quality lock: %s QC stills pass, "
+                      "HD video render leg wall: %s"
+                      % (_concept2, _st["wall"][:200])); return
+        app_state("working", f"{_concept2} HD render start — "
+                  "GitHub parallel chunks, QC gate tarvatha delivery")
+        _r = await _aio.to_thread(
+            _gh2.render_blend, _blend, _concept2, wd, 288,
+            lambda t: print("gh_render:", t, flush=True))
+        if not _r.get("ok"):
+            app_state("failed", "HD render fail ("
+                      + str(_r.get("stage")) + "): "
+                      + str(_r.get("wall"))[:230]); return
+        import hashlib as _hl2
+        _mp4 = _r["mp4"]; _qc = _r["qc"]
+        _sha = _hl2.sha256(open(_mp4, "rb").read()).hexdigest()[:16]
+        _rr = httpx.post(f"{WORKER}/api/runner/result",
+            params={"job": JOB, "name": f"{_concept2}-hd",
+                    "note": (f"{_concept2} HD ready: {_qc['width']}x"
+                             f"{_qc['height']} {_qc['frames']}f "
+                             f"{_qc['duration_s']}s CRF16 QC pass "
+                             f"gh-run:{_r['run_id']} sha256:{_sha}")[:290]},
+            content=open(_mp4, "rb").read(),
+            headers={"x-runner-key": KEY,
+                     "content-type": "video/mp4"}, timeout=300)
+        print("gh_render upload", _rr.status_code, _sha, _qc,
+              flush=True)
+        if _rr.status_code != 200:
+            app_state("failed", "HD video ready kaani upload fail "
+                      f"({_rr.status_code})."); return
+        mark_result_delivered()
+        app_state("done", f"{_concept2} HD video ready — "
+                  f"{_qc['frames']} frames, QC pass, silent "
+                  "(voice secondary)")
+        return
     from engines.teardown_render import status as _rs
+    from engines.teardown_dispatch import parse_heroes as _ph
+    from engines import gh_render as _gh
+    _heroes = _ph(j.get("brief") or "")
+    # GitHub parallel-chunk leg (proven Stirling Jan01): only probed
+    # for concept heroes with a vendored build module.
+    _gh_ready = bool(_heroes) and all(h in _gh.CONCEPTS for h in _heroes) \
+        and _gh.status()["ready"]
     manifest = build_manifest(j.get("brief") or "", legs={
-        "render_kaggle": _rs()["ready"], "assets": True,
+        "render_kaggle": _rs()["ready"], "render_gh": _gh_ready,
+        "assets": True,
         "voice": os.environ.get("JULIE_VOICE_EAR_OK") == "1"})
     with open(os.path.join(wd, "manifest.json"), "w") as f:
         _json.dump(manifest, f, indent=1)
@@ -911,6 +990,48 @@ async def teardown_job(j, wa, note):
     if problems:
         app_state("failed", "Size/teardown video inka ready kaadhu — "
                   + "; ".join(problems[:4])[:260])
+        return
+    # Concept hero (Stirling/Archimedes): automatic GitHub parallel
+    # chunks -> CRF16 HD -> QC gate (engines/gh_render, proven
+    # Jan01 run 53128238702). Voice secondary: silent HD ships.
+    _names = [h["name"] for h in manifest["heroes"]]
+    if _names and all(n in _gh.CONCEPTS for n in _names):
+        import asyncio as _aio, hashlib as _hl
+        if len(_names) > 1:
+            app_state("failed", "Okka order lo okka engine concept "
+                      "matrame — split cheyu, partial fake ivvanu")
+            return
+        _concept = _names[0]
+        app_state("working", f"{_concept} HD render start — GitHub "
+                  "parallel chunks, QC gate tarvatha delivery")
+        _r = await _aio.to_thread(
+            _gh.render_concept, _concept, wd,
+            lambda t: print("gh_render:", t, flush=True))
+        if not _r.get("ok"):
+            app_state("failed", "HD render fail ("
+                      + str(_r.get("stage")) + "): "
+                      + str(_r.get("wall"))[:230]); return
+        _mp4 = _r["mp4"]
+        _sha = _hl.sha256(open(_mp4, "rb").read()).hexdigest()[:16]
+        _qc = _r["qc"]
+        _rr = httpx.post(f"{WORKER}/api/runner/result",
+            params={"job": JOB, "name": f"{_concept}-hd",
+                    "note": (f"{_concept} HD ready: {_qc['width']}x"
+                             f"{_qc['height']} {_qc['frames']}f "
+                             f"{_qc['duration_s']}s CRF16 QC pass "
+                             f"gh-run:{_r['run_id']} sha256:{_sha}")[:290]},
+            content=open(_mp4, "rb").read(),
+            headers={"x-runner-key": KEY,
+                     "content-type": "video/mp4"}, timeout=300)
+        print("gh_render upload", _rr.status_code, _sha, _qc,
+              flush=True)
+        if _rr.status_code != 200:
+            app_state("failed", "HD video ready kaani upload fail "
+                      f"({_rr.status_code})."); return
+        mark_result_delivered()
+        app_state("done", f"{_concept} HD video ready — "
+                  f"{_qc['frames']} frames, QC pass, silent "
+                  "(voice secondary)")
         return
     from engines.teardown_render import render_sheet, qc_dims, FRAMES
     import asyncio as _aio, hashlib
@@ -923,6 +1044,10 @@ async def teardown_job(j, wa, note):
     qc = qc_dims(r.get("audit"), [h["name"] for h in manifest["heroes"]])
     if not r.get("ok") or not all(v.get("pass") for v in qc.values() if isinstance(v, dict)):
         app_state("failed", "Render/QC fail — fake video ivvanu: " + str(r.get("wall") or qc)[:240]); return
+    # QUALITY LOCK Ajju 2027-01-01: slideshow/low delivery BANNED.
+    # Sheet frames are QC only; delivery needs finalized assets +
+    # orbit camera + >=1280x720 samples>=64 denoise (GPU route).
+    app_state("failed", "Quality lock: slideshow/low video ivvanu — finalized assets orbit full-quality render kaavali (GPU route pending)"); return
     # Silent video (voice secondary, Ajju Dec31): frames -> mp4 -> upload
     pngs = [os.path.join(wd, x) for x in (r.get("pngs") or [])]
     lst = os.path.join(wd, "frames.txt")
@@ -986,9 +1111,11 @@ async def _run_job(j):
             return await samecode_job(j, wa, note)
         if j.get("mode") == "create" and "REALMODEL:on" in str(j.get("brief") or ""):
             return await realmodel_job(j, wa, note)
-        if j.get("mode") == "create" and __import__(
-                "engines.teardown_dispatch", fromlist=["x"]
-                ).is_teardown_order(j.get("brief") or ""):
+        if j.get("mode") == "create" and (
+                __import__("engines.teardown_dispatch", fromlist=["x"]
+                           ).is_teardown_order(j.get("brief") or "")
+                or __import__("engines.concept_builder", fromlist=["x"]
+                              ).is_concept_order(j.get("brief") or "")):
             return await teardown_job(j, wa, note)
         if j.get("mode") == "create" and "TEMPLATES:on" in str(j.get("brief") or ""):
             return await template_job(j, wa, note)

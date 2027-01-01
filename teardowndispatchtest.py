@@ -24,11 +24,18 @@ assert is_teardown_order("compare the sizes of a human and a whale")
 m = build_manifest(ORDER)
 problems = validate_manifest(m)
 joined = " | ".join(problems)
-for needle in ("render leg", "voice leg", "car: no verified"):  # skillpack fills dims/checklist/refs/research
-    assert needle in joined, (needle, problems)
-# Human asset exists (MakeHuman CC0) -> no asset blocker for human.
-assert "human: no verified" not in joined, problems
-assert "burj khalifa: no verified" in joined, problems
+assert "render leg" in joined, problems
+# Voice is SECONDARY (Ajju Dec31): never a hard blocker.
+assert "voice leg" not in joined, problems
+# Skillpack fills dims/checklist/refs/assets for known heroes.
+assert "no verified" not in joined, problems
+
+# GitHub render leg alone satisfies the render gate (proven Jan01).
+m_gh = build_manifest("stirling engine video cheyu",
+                      legs={"render_gh": True, "assets": True})
+assert validate_manifest(m_gh) == [], validate_manifest(m_gh)
+m_none = build_manifest("stirling engine video cheyu", legs={})
+assert any("render leg" in p for p in validate_manifest(m_none))
 
 # Pass path: all preconditions genuinely met -> no blockers.
 m2 = build_manifest("size comparison human", legs={

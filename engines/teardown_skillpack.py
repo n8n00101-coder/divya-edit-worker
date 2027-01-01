@@ -57,3 +57,53 @@ GATES = ("G2a dims<=1% 1unit=1m", "G2b checklist100% single miss=FAIL",
          "audit>=2 rounds defect list closed",
          "correct numbers + wrong shape = FAIL")
 LEGS = ("research", "assets", "render", "voice")  # order->legs->output
+
+# Camera formula (Ajju 2027-01-01): pause = new part introduce /
+# highlight ayinappudu maatrame; camera move explanation tho paate.
+CAMERA_FORMULA = (
+ "1 hero slow orbit full subject, pause",
+ "2 cutaway lopala, explain part highlight, pause",
+ "3 close-up okka part, migilina fade, pause",
+ "4 flow shot heat/water/current arrows dhaari",
+ "5 exploded parts vidipoyi malli kalavadam",
+ "6 final hero full subject summary",
+ "slideshow/random camera = FAIL")
+
+# Kotha concepts (size heroes kaadhu, engine explainers).
+CONCEPTS = {
+ "stirling": {"floor": 25, "checklist": 25, "refs": 2,
+   "asset": "module engines/teardown_assets/build_stirling.py "
+            "(beta Stirling, divya-written Dec31, HD hero QC pass)",
+   "route": "flame->hot plate->displacer->cold plate->power "
+            "piston->crank 90deg->flywheel; petrol ledhu",
+   "camera": CAMERA_FORMULA,
+   "render": "1920x1080 24fps 12s; GitHub parallel chunks PROVEN "
+             "Jan1 (20x15f Eevee TAA16, run 53128238702, CRF16 HD "
+             "QC pass) — automatic via engines/gh_render.py; "
+             "Kaggle GPU queued, local CPU impossible"},
+ "archimedes": {"floor": 25, "checklist": 27, "refs": 2,
+   "asset": "module engines/teardown_assets/build_archimedes.py "
+            "(Archimedes screw, divya-written Jan1, QC gated)",
+   "route": "inlet basin->rotating helical screw->water pockets "
+            "rise inside inclined tube->outlet channel; motor+gearbox",
+   "camera": CAMERA_FORMULA,
+   "render": "1920x1080 24fps 12s Eevee 64 samples denoise; "
+             "parallel chunks; slideshow/low FAIL"},
+}
+
+QUALITY_LOCK = {
+ "finalized_only": ("human_cc0 MakeHuman v2", "car_v2 blueprint",
+                    "whale ref-fix", "burj Y-plan"),
+ "banned_delivery": ("sheet-v4 human/car", "slideshow concat",
+                     "upscaled frames", "samples<64", "denoising off"),
+ "min_res": (1280, 720), "min_samples": 64, "denoising": True,
+ "camera": "orbit 360 best angles dolly height cuts, slideshow FAIL",
+ "qc": "label-blind + checklist + dims; low/grain reject no delivery",
+}
+def quality_gate(samples, denoising, res_x, res_y, slideshow=False):
+    bad = []
+    if samples < 64: bad.append(f"samples {samples}<64 grain FAIL")
+    if not denoising: bad.append("denoising off FAIL")
+    if res_x < 1280 or res_y < 720: bad.append(f"res {res_x}x{res_y} low FAIL")
+    if slideshow: bad.append("slideshow FAIL camera orbit kaavali")
+    return bad

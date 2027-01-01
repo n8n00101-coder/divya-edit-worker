@@ -29,10 +29,15 @@ _PATTERNS = (
     r"\bteardown\b",
     r"\bexploded\s*(view|diagram)?\b",
     r"\bcutaway\b",
+    r"\b3d\s*explainer\b",
+    r"\bstirling\b",
+    r"\barchimedes\b",
 )
 
-from engines.teardown_skillpack import HEROES as _PACK
+from engines.teardown_skillpack import HEROES as _PACK, CONCEPTS as _CONCEPTS
 KNOWN_HEROES={k:{"label_m":v["label_m"],"exact":v["exact"],"checklist_floor":v["floor"],"asset":v["asset"]} for k,v in _PACK.items()}
+# Kotha engine concepts (Stirling): label_m ledu, checklist/asset undhi
+KNOWN_CONCEPTS={k:{"label_m":"concept","exact":False,"checklist_floor":v["floor"],"asset":v["asset"]} for k,v in _CONCEPTS.items()}
 
 GATES = ("G0", "G1", "G2a", "G2b", "G2c", "G2d", "G2e", "G2f",
          "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G12")
@@ -48,7 +53,8 @@ def is_teardown_order(brief):
 
 def parse_heroes(brief):
     low = str(brief or "").lower()
-    return [name for name in KNOWN_HEROES if name in low]
+    return ([name for name in KNOWN_HEROES if name in low]
+            + [name for name in KNOWN_CONCEPTS if name in low])
 
 
 def build_manifest(brief, legs=None):
@@ -58,10 +64,11 @@ def build_manifest(brief, legs=None):
     legs = legs or {}
     heroes = []
     for name in parse_heroes(brief):
-        h = dict(KNOWN_HEROES[name])
+        src = _PACK.get(name) or _CONCEPTS[name]
+        h = dict(KNOWN_HEROES.get(name) or KNOWN_CONCEPTS[name])
         h["name"] = name
-        h["checklist_items"] = _PACK[name]["checklist"]  # skillpack audit list
-        h["reference_photos"] = _PACK[name]["refs"]
+        h["checklist_items"] = src["checklist"]  # skillpack audit list
+        h["reference_photos"] = src["refs"]
         heroes.append(h)
     return {
         "kind": "teardown_size",
@@ -70,6 +77,9 @@ def build_manifest(brief, legs=None):
         "gates_required": list(GATES),
         "legs": {
             "render_kaggle": bool(legs.get("render_kaggle")),
+            # GitHub parallel-chunk leg (proven Stirling Jan01,
+            # engines/gh_render.py) — either render leg satisfies.
+            "render_gh": bool(legs.get("render_gh")),
             "voice": bool(legs.get("voice")),
             "assets": bool(legs.get("assets")),
             "research": bool(legs.get("research", True)),  # skillpack dims/refs
@@ -105,9 +115,10 @@ def validate_manifest(m):
             problems.append(f"{h['name']}: reference photos "
                             f"{h.get('reference_photos', 0)}/2 (G2b/G2c)")
     legs = m.get("legs") or {}
-    if not legs.get("render_kaggle"):
-        problems.append("render leg: no Blender on runner host "
-                        "(install blender in edit workflow / JULIE_BLENDER)")
+    if not legs.get("render_kaggle") and not legs.get("render_gh"):
+        problems.append("render leg: no Blender on runner host and "
+                        "no GitHub render token (JULIE_GH_RENDER_TOKEN "
+                        "sealed token / JULIE_BLENDER)")
     # Voice is SECONDARY (Ajju 2026-12-31 23:02): never a hard
     # blocker for 3D output. Silent/stills ship; Alia changes later.
     if not legs.get("research"):
