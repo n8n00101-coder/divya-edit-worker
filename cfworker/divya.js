@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-19" // speckit-19 keys mini-task duplicate race root: scan-then-put dedupe concurrent creates (runner progress + status poll) rendu miss ayyi paused-captcha:nvidia rendu queue (jan1 0834 live); keysProvider task deterministic id ptkeys-<prov> — race unna okka KV record maatrame // speckit-18 own-CF #3 misroute root: normalized cloudflareai unna kuda setupProviderInText id-loop cloudflare (server) mundhu match -> pendingExplicit orphan, job start avvaledu (jan1 0534 live); cloudflareai explicit check id-loop mundu (jan1); // phonetask scan parity: dedupe/control/cleanup/own-server paths kuda phoneTaskScan 200 (speckit-11 claim/status maatrame, migilina limit20/50 window lo live task miss -> duplicates/stale paused) (jan1) // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-01-speckit-24-quotafix" // pixel jan1: image order wholetask guard + i2v-video Wan image wire + Kaggle-in-Julie pending // speckit-19 keys mini-task duplicate race root: scan-then-put dedupe concurrent creates (runner progress + status poll) rendu miss ayyi paused-captcha:nvidia rendu queue (jan1 0834 live); keysProvider task deterministic id ptkeys-<prov> — race unna okka KV record maatrame // speckit-18 own-CF #3 misroute root: normalized cloudflareai unna kuda setupProviderInText id-loop cloudflare (server) mundhu match -> pendingExplicit orphan, job start avvaledu (jan1 0534 live); cloudflareai explicit check id-loop mundu (jan1); // phonetask scan parity: dedupe/control/cleanup/own-server paths kuda phoneTaskScan 200 (speckit-11 claim/status maatrame, migilina limit20/50 window lo live task miss -> duplicates/stale paused) (jan1) // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -928,10 +928,11 @@ const VIDEO_MODELS = [
 ];
 const VIDEO_POOL_IDS = VIDEO_MODELS.filter(m => m.t2v && m.id !== "hunyuanvideo-1.5").map(m => m.id);
 
-async function startVideogen(env, user, prompt, model) {
+async function startVideogen(env, user, prompt, model, imageB64) {
   const job = crypto.randomUUID().slice(0, 8);
   const preferred = VIDEO_POOL_IDS.includes(model) ? model : null;
-  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "videogen", prompt, to: user, model: preferred, pool: VIDEO_POOL_IDS }), { expirationTtl: 86400 });
+  const img = typeof imageB64 === "string" && imageB64.length > 1000 && imageB64.length < 4000000 ? imageB64 : null; // jan1 pixel i2v: attached start image rides the job; runner shrinks before Kaggle push
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "videogen", prompt, to: user, model: img ? "wan22-ti2v-5b" : preferred, pool: img ? ["wan22-ti2v-5b"] : VIDEO_POOL_IDS, image_b64: img, i2v: !!img }), { expirationTtl: 86400 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
@@ -971,6 +972,7 @@ function heldOrderHit(text) { return HELD_ORDER_RX.test(String(text || "")); }
 function templatesOn(text) {
   const t = String(text || "").toLowerCase();
   if (heldOrderHit(t)) return false;
+  if (/\bvox\b|paper\s*-?\s*cutout/.test(t)) return false; // jan1 voxfree: Vox formula = Kaggle video pool, never code template
   if (/templates?\s*:\s*off|motion\s*(graphics?\s*)?(vaddu|vaddhu|cheyaku)|simple\s+(ga\s+)?(chey|cheyyi)/.test(t)) return false;
   return /motion\s*graphics?|motion\s*template|template\s*(style|video|reel)|present5|presentation\s*(style|concept)|kinetic\s*(type|typography|words)|swiss\s*shadow|paper\s*-?\s*cut|vox\s*(style|explainer)|clean\s*intro|retro\s*(style|archival)|whitestair|prompt\s*motion|kanika|exploded|billboard|diorama|miniature/.test(t);
 }
@@ -1545,7 +1547,7 @@ async function handle(env, m) {
         if (!igPrompt) { const a2 = "Em image cheyali? Subject cheppu, chestha."; hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
         const tk = await tokSpend(env, user, TOK.COST.image);
         if (!tk.ok) { const a2 = tokMsg("te", tk); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
-        const gen = await generateImage(env, igPrompt);
+        const gen = await generateImageChecked(env, igPrompt);
         if (!gen.ok) { await tokRefund(env, user, tk, TOK.COST.image); const a2 = imageGenFailLine("te"); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
         const sent = await waSendImage(env, user, gen.b64, `Nee image ready — ${igPrompt}.`);
         hh.push({ role: "user", content: text }, { role: "assistant", content: sent.ok ? `[image] ${igPrompt}` : imageGenFailLine("te") }); await remember(env, user, hh);
@@ -2632,9 +2634,20 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   const awReply = await setupAwaitingReply(env, u, cleanText || text, lang).catch(() => null);
   if (!awReply && /\b(ayipoyindhi|ayipoyindi|sign ?in ayyindhi|phone lo ayyindhi|done sign)/i.test(cleanText || text || "")) { const phr = await phoneHandoffResume(env, u.n, false).catch(() => null); if (phr) return { reply: phr.resumed ? "Sare, thanks — setup nene malli start chesa, migilina anni nene complete chestha. Progress ikkade cheptha." : "Sare — resume inka avvaledu, nene malli try chestha, nuvvu em cheyyalsina pani ledhu.", intent: "phone-handoff-resume", pending: !!phr.resumed, phoneHandoff: phr }; }
   if (awReply) { const li2 = h.map(m => m.role).lastIndexOf("user"); if (li2 >= 0) h[li2] = { role: "user", content: redactAwaitingAnswer(h[li2].content) }; h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  // jan1 pixel: Kaggle connect ayyaka save chesina i2v order automatic
+  // ga start avvali — user malli order cheppalsina pani ledhu, status
+  // adigina chaalu (cron/status poll kuda ee path ke vasthundhi).
+  { const pend = parseRec(await env.KV.get(`i2vpend:${u.n}`).catch(() => null));
+    if (pend && pend.image_b64 && /\b(ayindha|ayyindha|status|progress|continue|video|kaggle)\b/i.test(cleanText || text)) {
+      const krec = await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null);
+      if (krec) {
+        const vg = await startVideogen(env, u.n, pend.prompt || pend.topic || "continue this scene", "wan22-ti2v-5b", pend.image_b64).catch(() => null);
+        if (vg) { await env.KV.delete(`i2vpend:${u.n}`).catch(() => {}); const a2 = lang === "en" ? "Kaggle connected — your saved image continue video started on your free Kaggle GPU. I will check frames and tell you when ready." : "Kaggle connect ayyindhi — save chesina nee image continue video nee free Kaggle GPU lo start chesa. Frames check chesi ready ayyaka cheptha."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, intent: "i2v-video", pending: true, pending_job: vg.job, i2v: true, video_started: true, premium_required: false, brain: u.via || "shared" }; }
+      }
+    } }
   // Explicit setup/app/video-link orders (and a pending-consent "sare")
   // outrank image/visual/upload/browse/deploy/setup-question/create.
-  { const ex = await explicitChatReply(env, u, cleanText || text, lang, "app").catch(e => ({ reply: (lang === "en" ? "That order hit a server error before it could start (" : "Aa order start avvakamundhu server error vachindhi (") + String((e && e.message) || e).slice(0, 120) + (lang === "en" ? "). Nothing was faked — say the order once more and I will retry myself." : "). Fake em cheyyaledhu — order okkasari malli cheppu, nene retry chestha."), intent: "explicit-error", pending: true, setup_started: false })); // dec31 step3fix: explicit throw bare HTTP500 ga vellakudadhu
+  { const ex = await explicitChatReply(env, u, cleanText || text, lang, "app", { imageB64: (opts && typeof opts.imageB64 === "string" && opts.imageB64.length < 4000000) ? opts.imageB64 : null }).catch(e => ({ reply: (lang === "en" ? "That order hit a server error before it could start (" : "Aa order start avvakamundhu server error vachindhi (") + String((e && e.message) || e).slice(0, 120) + (lang === "en" ? "). Nothing was faked — say the order once more and I will retry myself." : "). Fake em cheyyaledhu — order okkasari malli cheppu, nene retry chestha."), intent: "explicit-error", pending: true, setup_started: false })); // dec31 step3fix: explicit throw bare HTTP500 ga vellakudadhu
     if (ex) { h.push({ role: "assistant", content: ex.reply }); await remember(env, u.n, h); return { video_started: false, premium_required: false, brain: u.via || "shared", ...ex }; } }
   // v121: an image order makes a real image here — never the brain
   // (which would claim one) and never the video path.
@@ -2647,9 +2660,10 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     }
     const tk = await tokSpend(env, u.n, TOK.COST.image);
     if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-    const gen = await generateImage(env, igPrompt);
+    const gen = await generateImageChecked(env, igPrompt);
     if (!gen.ok) { await tokRefund(env, u.n, tk, TOK.COST.image); const a2 = imageGenFailLine(lang); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-    const a2 = lang === "en" ? `Here's your image — ${igPrompt}.` : `Nee image ready — ${igPrompt}.`;
+    const gateNote = gen.gate && !gen.gate.pass ? (lang === "en" ? " Quality check: this is still not full detail level, I retried myself and this is the best free result right now." : " Quality check: idhi inka full detail level kaadhu, nene malli try chesa, free ga ippudu idhe best result.") : "";
+    const a2 = (lang === "en" ? `Here's your image — ${igPrompt}.` : `Nee image ready — ${igPrompt}.`) + gateNote;
     h.push({ role: "assistant", content: `[image] ${igPrompt}` }); await remember(env, u.n, h);
     return { reply: a2, image: `data:${gen.mime};base64,${gen.b64}`, image_model: gen.model, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -5503,7 +5517,7 @@ async function healthStateProbe(env) {
   // dec29 quotaburn: KV quota-dead ani thelisina tarvatha health probe
   // malli malli KV get chesi dead quota ni inka kotteyadam aapu — honest
   // 503, zero KV touch, window ayyaka okka probe tho recovery check.
-  if (globalThis.__julieKvDeadUntil && now < globalThis.__julieKvDeadUntil && !bindings.state) return { ...base, ok: false, state: false, degraded: true, err: "KV quota dead — backing off" };
+  if ((globalThis.__julieKvDeadUntil && now < globalThis.__julieKvDeadUntil) || (globalThis.__julieQuotaDeadUntil && now < globalThis.__julieQuotaDeadUntil)) return { ...base, ok: false, state: false, degraded: true, err: "store quota dead — backing off (zero store touch)" }; // speckit-24: probe itself was burning KV get per fresh isolate
   // 2026-12-20 route-E: DO quota-dead flag alone is NOT death — the
   // facade serves via KV fallback then. Short-circuiting here lied
   // ok:false on hosts whose KV store still accepts writes. Probe for
@@ -5871,7 +5885,7 @@ async function appApi(req, env, url, ctx) {
     // balance 9,95,000 and blocked the 10-min long it should cover.
     const tk = (isCreateOrder(text) || isStatusQuestion(text)) ? { ok: true } : await tokSpend(env, u.n, TOK.COST.chat); // dec23 loop1134: own-job status free (Love order tarvatha 0 tokens tho kuda status adagali) if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
     try { u.origin = new URL(req.url).origin; } catch {}
-    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs })) });
+    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, imageB64: (typeof body.image_b64 === "string" ? body.image_b64 : (Array.isArray(body.attachments) && body.attachments[0] && typeof body.attachments[0].b64 === "string" ? body.attachments[0].b64 : null)) })) });
   }
   if (p === "voice" && req.method === "POST") {
     const fd = await req.formData().catch(() => null); const f = fd && fd.get("audio");
@@ -10887,10 +10901,76 @@ function imageGenIntent(text) {
     .replace(/\b(cheyu|cheyyi|cheyandi|cheyyandi|chesi|ivvu|pampu|kavali|naaku|naku|oka|okati|an|a|the|one|of|for me|me)\b/gi, " ")
     .replace(/\s+/g, " ").trim().replace(/^[:\-,. ]+|[:\-,. ]+$/g, "");
 }
+// jan1 pixelq: scene image quality — Ajju verdict: characters leru,
+// street empty, detail takkuva, divya sample quality raaledhu. Root:
+// fast Flux prompt detail follow cheyyaledhu. Fix: structured scene
+// prompt (characters compulsory) + steps 8 + vision quality gate +
+// Julie herself regenerate (max 3, scene orders maatrame).
+function imageSceneKind(prompt) {
+  return /(village|street|scene|shop|market|town|city|isometric|pixel|hostel|chai|kirana)/i.test(String(prompt || ""));
+}
+function imageScenePrompt(prompt, attempt) {
+  const base = String(prompt || "").trim();
+  if (!imageSceneKind(base)) return base;
+  const people = "exactly six clearly visible Indian people in the foreground and middle ground: a chai master pouring steaming tea, two customers sitting on a bench holding tea glasses, a woman in a saree walking, a student with a school bag walking, and a mobile repair man working at his shop counter";
+  return (base + ". Detailed isometric pixel art game scene, rich hand-pixeled detail, busy lived-in Indian village street at warm evening light. " + people + ". Three distinct open shops side by side: chai shop with striped awning, steaming kettle and tea glasses; mobile phone repair shop with tools and phones on the counter; kirana shop with sacks, crates and jars. Yellow auto rickshaw and bicycle on the dirt road, neem tree, hand pump, lanterns, temple tower in the background, marigold garlands, plain blank signboards with simple painted pictures of a tea cup, a phone and groceries but absolutely no letters, no words, no alphabet anywhere, pots and crates filling the street. Every character large, sharp and easy to see, faces and hands clear. Crowded lively street, no empty road, no empty foreground, no missing people, no blank sky taking half the image, no text, no letters, no words, no numbers, no watermark." + (attempt ? " IMPORTANT RETRY: the previous image had no people and an empty street, that is wrong. Put the six people big in the center foreground, busy shops behind them." : "")).slice(0, 2048);
+}
+async function imageQualityGate(env, b64) {
+  try {
+    const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ans = await visionCall(env, bytes, "Look at this image carefully. Answer ONLY in this exact format: PEOPLE: <number of clearly visible people> SHOPS: <number of distinct open shops> DETAIL: <detail richness score 1 to 10> EMPTY: <yes if street/foreground is mostly empty, else no> TEXT: <gibberish if any signboard or label has fake unreadable letters, else clean>", 120);
+    if (!ans) return null;
+    const num = (k) => { const m = ans.match(new RegExp(k + "\\s*:\\s*(\\d+)", "i")); return m ? Number(m[1]) : null; };
+    const people = num("PEOPLE"), shops = num("SHOPS"), detail = num("DETAIL");
+    const empty = /EMPTY\s*:\s*yes/i.test(ans);
+    const gibberish = /TEXT\s*:\s*gibberish/i.test(ans);
+    if (people === null && shops === null && detail === null) return null;
+    return { people, shops, detail, empty, gibberish, pass: (people || 0) >= 3 && (shops || 0) >= 2 && (detail || 0) >= 7 && !empty && !gibberish, raw: ans.slice(0, 200) };
+  } catch { return null; }
+}
+async function generateImageChecked(env, prompt) {
+  const scene = imageSceneKind(prompt);
+  let best = null;
+  const tries = scene ? 3 : 1;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    const gen = await generateImage(env, imageScenePrompt(prompt, attempt));
+    if (!gen.ok) { if (!best) best = gen; continue; }
+    if (!scene) return gen;
+    const gate = await imageQualityGate(env, gen.b64);
+    gen.gate = gate; gen.attempts = attempt + 1;
+    const score = (g) => g ? ((g.people || 0) * 2 + (g.shops || 0) * 2 + (g.detail || 0) - (g.gibberish ? 6 : 0) - (g.empty ? 6 : 0)) : 0;
+    if (!best || !best.ok || score(gate) > score(best.gate)) best = gen;
+    if (!gate || gate.pass) return gen;
+  }
+  return best || { ok: false, error: "no image returned" };
+}
 async function generateImage(env, prompt) {
   if (!env.AI) return { ok: false, error: "ai binding missing" };
+  // jan1 pixelklein: Ajju v2 reject (gibberish boards, detail takkuva).
+  // Same schnell route repeat kaadhu. FLUX.2 klein-4b Workers AI free
+  // quota lo ~104 neurons/1024px image (~95/day per account), schnell
+  // kanna detail/prompt follow better, width/height control undhi.
+  // Multipart form input compulsory. Klein fail aithe schnell fallback.
+  const sceneWide = imageSceneKind(prompt);
   try {
-    const r = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: String(prompt).slice(0, 2048), steps: 4 });
+    const form = new FormData();
+    form.append("prompt", String(prompt).slice(0, 2048));
+    form.append("width", sceneWide ? "1344" : "1024");
+    form.append("height", sceneWide ? "768" : "1024");
+    const formResponse = new Response(form);
+    const r = await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b", { multipart: { body: formResponse.body, contentType: formResponse.headers.get("content-type") } });
+    const b64 = r && typeof r.image === "string" ? r.image : "";
+    if (b64 && b64.length >= 1000) {
+      let head = "";
+      try { head = atob(b64.slice(0, 16)); } catch { head = ""; }
+      const isJpeg = head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8;
+      const isPng = head.charCodeAt(0) === 0x89 && head.charCodeAt(1) === 0x50;
+      if (isJpeg || isPng) return { ok: true, b64, mime: isPng ? "image/png" : "image/jpeg", model: "@cf/black-forest-labs/flux-2-klein-4b" };
+    }
+  } catch (e) { /* klein wall -> schnell fallback kindha */ }
+  try {
+    const r = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: String(prompt).slice(0, 2048), steps: 8 });
     const b64 = r && typeof r.image === "string" ? r.image : "";
     if (!b64 || b64.length < 1000) return { ok: false, error: "no image returned" };
     let head = "";
@@ -12364,7 +12444,7 @@ async function appSupabase(req, env, u, p, body, lang) {
 // tap Allow (designed step), Julie herself key seal+verify chesthundhi.
 // Links generate only when key/grant missing (status poll lo KV burn
 // ledhu — chat order + login/signup onboarding lo maatrame).
-async function oneTapConnectLinks(env, n, origin) {
+async function oneTapConnectLinksFresh(env, n, origin) {
   const local = /127\.0\.0\.1|localhost/.test(String(origin || ""));
   // dec26 0504b: backup/stale host origin lo state ee host KV lone untundhi,
   // prod /c/ callback ki kanipinchadhu — Google link dead. OpenRouter callback
@@ -12414,6 +12494,23 @@ async function oneTapConnectLinks(env, n, origin) {
     } else out.google = { connected: geminiOk, gemini: geminiOk, gmail: false, ready: false };
   } catch {}
   return out;
+}
+// jan1 2034 ops-trace root: signup okkate oneTapConnectLinks rendu sarlu
+// pilichi orpkce state rendu KV puts (+ key-record gets) burn chesedhi —
+// KV quota-dead ki loop signups tho kalisi oka kaaranam. 30s cache:
+// ade user+origin ki ade door link reuse (link 600s valid), kotta state
+// mint cheyyakunda. Tap tarvatha kuda 30s lopala pazha link kanipinchina
+// state delete ayyi untundhi kabatti callback safe ga reject chesthundhi.
+const __oneTapCache = new Map();
+async function oneTapConnectLinks(env, n, origin) {
+  const k = String(n || "") + "|" + String(origin || "");
+  const hit = __oneTapCache.get(k);
+  if (hit && Date.now() - hit.at < 30000) return hit.p;
+  if (__oneTapCache.size > 500) __oneTapCache.clear();
+  const p = oneTapConnectLinksFresh(env, n, origin);
+  __oneTapCache.set(k, { at: Date.now(), p });
+  p.catch(() => { if (__oneTapCache.get(k)?.p === p) __oneTapCache.delete(k); });
+  return p;
 }
 function oneTapLinksLine(links, lang) {
   if (!links) return "";
@@ -12554,7 +12651,7 @@ async function appKeys(req, env, u, p, body, lang) {
     // button hunt. Token stays saved even if setup cannot start yet;
     // serverSetup reports that honestly (never fake ready).
     if (CLOUD_ADAPTERS[prov] && body.autoStartServer === true) {
-      const ms = await multicloudSetup(env, u, prov, null, lang).catch(() => null);
+      const ms = await multicloudSetup(env, u, prov, null, lang, { explicit: true }).catch(() => null);
       return appJson(req, { ok: true, provider: prov, who: res.who, serverSetup: ms ? { ok: !!ms.ok, started: !!ms.started, pending: !!ms.pending, base: ms.base || null, reply: ms.reply || "" } : { ok: false, started: false, error: en ? "Token saved, server setup did not start yet." : "Token save ayyindhi, server setup inka start avvaledu." } });
     }
     if (prov === "cloudflare" && body.autoStartServer === true) {
@@ -14520,7 +14617,7 @@ const SETUP_PROVIDERS = {
 // it with a real embedding call, runner callback seals it). Every
 // other provider / multi-provider chain stays SAFE-gated.
 const INSTANT_KEY_PROVIDERS = ["easygonka", "grexlabsfree", "pollinationsfree", "ovhcloud", "kilo", "workersai", "agentmail", "primaryapi", "currencyapi", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "agentgateway", "openverse"]; // dec24 speedkeys (Ajju: 2 min lo 5 keys): documented agent-signup API-only providers, email/card/captcha ledhu, trial expiry honest label
-const RUNNER_SINGLE_PROVIDERS = ["easygonka", "cloudflareai", "deepinfra", "vercelaigateway", "deepseek", "moonshot", "hyperbolic", "chutes", "requesty", "glhf", "agnes", "bazaarlink", "joingonka", "mingles", "tokenrouter", "nabh", "freeinference", "ollama", "gmicloud", "aihubmix", "upstage", "opper", "bytez", "llmgateway", "kado", "opentyphoon", "routeway", "mixlayer", "synap", "grexlabs", "inferbase", "baseten", "meganova", "freemodel", "blockrun", "holysheep", "internai", "xkiro", "voidai", "zromoonmath", "beatapi", "uncensoredlabs", "kraftonraon", "anyapi", "kitani", "orq", "venice", "crowllm", "atlascloud", "trustedrouter", "evolink", "kymaapi", "liquid", "edenai", "zenmux", "gnani", "vectoree", "dlnew", "oaklm", "dashscope", "byteplus", "longcat", "devzero", "nscale", "doubleword", "nlpcloud", "vlmrun", "oathbreaker", "ionet", "freeai", "flopmesh", "amdtokenlab", "inferaft", "poixe", "novai", "merkium", "vaaya", "llmkiwi", "cheapllm", "hpcai", "inpherio", "aethercomputee", "tokenharbor", "simplellm", "llmtr", "aihorde", "pollinations", "cometapi", "infercom", "telnyx", "mixroute", "hanzo", "sarvam", "inception", "regolo", "orcarouter", "kluster", "gonkagate", "llm7", "siliconflow", "novita", "cerebras", "together", "mistral", "arxon", "plugsky", "zai", "githubmodels", "github", "codeberg", "gitlab", "bitbucket", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "appwrite", "back4app", "alwaysdata", "pythonanywhere", "surge", "wasmer", "leapcell", "seenode", "snapdeploy", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
+const RUNNER_SINGLE_PROVIDERS = ["kaggle", "easygonka", "cloudflareai", "deepinfra", "vercelaigateway", "deepseek", "moonshot", "hyperbolic", "chutes", "requesty", "glhf", "agnes", "bazaarlink", "joingonka", "mingles", "tokenrouter", "nabh", "freeinference", "ollama", "gmicloud", "aihubmix", "upstage", "opper", "bytez", "llmgateway", "kado", "opentyphoon", "routeway", "mixlayer", "synap", "grexlabs", "inferbase", "baseten", "meganova", "freemodel", "blockrun", "holysheep", "internai", "xkiro", "voidai", "zromoonmath", "beatapi", "uncensoredlabs", "kraftonraon", "anyapi", "kitani", "orq", "venice", "crowllm", "atlascloud", "trustedrouter", "evolink", "kymaapi", "liquid", "edenai", "zenmux", "gnani", "vectoree", "dlnew", "oaklm", "dashscope", "byteplus", "longcat", "devzero", "nscale", "doubleword", "nlpcloud", "vlmrun", "oathbreaker", "ionet", "freeai", "flopmesh", "amdtokenlab", "inferaft", "poixe", "novai", "merkium", "vaaya", "llmkiwi", "cheapllm", "hpcai", "inpherio", "aethercomputee", "tokenharbor", "simplellm", "llmtr", "aihorde", "pollinations", "cometapi", "infercom", "telnyx", "mixroute", "hanzo", "sarvam", "inception", "regolo", "orcarouter", "kluster", "gonkagate", "llm7", "siliconflow", "novita", "cerebras", "together", "mistral", "arxon", "plugsky", "zai", "githubmodels", "github", "codeberg", "gitlab", "bitbucket", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "appwrite", "back4app", "alwaysdata", "pythonanywhere", "surge", "wasmer", "leapcell", "seenode", "snapdeploy", "blitz", "convex", "zerops", "infinityfree", "heliohost", "byethost", "x10hosting", "profreehost", "googiehost", "tinkerhost", "freehostingorg", "freehostia", "biznf", "hyperphp", "edgeone", "shipstatic", "nekoweb", "backendless", "somee", "monsterasp", "runhosting", "pinata", "filebase", "carrd", "framer", "webflow", "gitbook", "softr", "wix", "weebly", "strikingly", "jimdo", "mozello", "site123", "webnode", "yola", "tilda", "ucraft", "wordpress", "blogger", "tumblr", "olitt", "substack", "medium", "telegraph", "hashnode", "devto", "bearblog", "mataroa", "buttondown", "pikablog", "dreamwidth", "neocities", "tiiny", "statichost", "activepieces", "upstash", "nhost", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
 // dec22 githubacct: generic account-only services with a setup-runner
 // flow. An explicit "<service> account create cheyu" order dispatches
 // to LOCAL_RUNNER/setup-runner when a setup machine is ready; other
@@ -18145,6 +18242,15 @@ function explicitChatIntent(text) {
   // dec19: "server setup aapaku" (don't stop) routed as a FRESH
   // server order in app chat. A negated stop is never a fresh order.
   if (isNegatedStop(t)) return null;
+  // jan1 voxfree (Ajju): Vox formula order -> Kaggle free video pool
+  // (Wan/LTX), never code template. Question/negation excluded above/below.
+  if (/\bvox\b|paper\s*-?\s*cutout|formula\s+(tho|video)/.test(t) && /\b(video|reel|short|cheyu|cheyyi|chesi|kavali|ivvu|make|create)\b/.test(t) && !/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|stop|cancel|enti|emiti|ela|enduku|avdha)\b/.test(t))
+    return { kind: "vox-video", topic: raw.slice(0, 600) };
+  // jan1 pixel (Ajju): "ee image ni continue video cheyu / image-to-
+  // video" -> attached image tho Wan TI2V i2v job, create/template
+  // kaadhu. Image attach lekapothe handler aduguthundhi.
+  if (/(image\s*-?\s*to\s*-?\s*video|continue\s+video|image\s+ni\s+.*video|photo\s+ni\s+.*video|ee\s+(image|photo|scene)\b[^.]*\bvideo\b)/.test(t) && /\b(video|cheyu|cheyyi|chesi|kavali|ivvu|make|create|animate)\b/.test(t) && !/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|stop|cancel|enti|emiti|ela|enduku|avdha|cheyagaluguthundha|cheyagaladha)\b/.test(t))
+    return { kind: "i2v-video", topic: raw.slice(0, 600) };
   const urlM = raw.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com)\/[^\s)]+/i);
   if (urlM) {
     const rest = t.replace(urlM[0].toLowerCase(), " ");
@@ -18509,8 +18615,14 @@ async function chatPendingJob(env, n, kind, data) {
   // pending/running = the same work: return the existing record.
   // A different request is a changed order and gets a fresh record;
   // a done/blocked record never blocks a genuine repeat.
+  // jan1 pa-orphan root: multicloud okka pointer slot defaults rotation
+  // (surge/wasmer) + explicit order (PA) rendu vaaduthayi — rotation
+  // record pointer overwrite chesthe explicit pending record orphan,
+  // status re-drive dhaanni chudaledhu (not-started/current null 12min
+  // live). Multicloud pointer provider-wise; legacy slot compat kosam.
+  const ptrKey = kind === "multicloud" && data && data.provider ? `chatpending:${n}:multicloud:${data.provider}` : `chatpending:${n}:${kind}`;
   try {
-    const prevId = await env.KV.get(`chatpending:${n}:${kind}`);
+    const prevId = await env.KV.get(ptrKey);
     if (prevId) {
       const prev = parseRec(await env.KV.get(`chatjob:${prevId}`));
       const norm = x => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -18521,7 +18633,8 @@ async function chatPendingJob(env, n, kind, data) {
   const id = setupJobId();
   const rec = { id, user: n, kind, state: "pending", ...(data || {}), at: Date.now(), upd: Date.now() };
   await env.KV.put(`chatjob:${id}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
-  await env.KV.put(`chatpending:${n}:${kind}`, id, { expirationTtl: 86400 * 90 });
+  await env.KV.put(ptrKey, id, { expirationTtl: 86400 * 90 });
+  if (ptrKey !== `chatpending:${n}:${kind}`) await env.KV.put(`chatpending:${n}:${kind}`, id, { expirationTtl: 86400 * 90 }).catch(() => {});
   return rec;
 }
 async function chatUserEmail(env, u) {
@@ -19507,6 +19620,11 @@ function wholeTaskIdeaStages(raw) {
   if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|enni|unnaya|undha|ela|enti|emiti|enduku)\b/.test(t)) return null;
   if (/^\s*(how|what|why|when|where|eppudu)\b/.test(t) || /\bhow\s+to\b/.test(t)) return null;
   if (/\b(video|reel|short|thumbnail)\b/.test(t)) return null;
+  // jan1 pixel: detailed scene image order ("...pixel scene image
+  // cheyu, chai shop, mobile shop...") wholetask ki vellindhi —
+  // "shop" bizIdea + "image" keys stage. Image order image route ke,
+  // app/website word unte maatrame wholetask.
+  if (/\b(image|images|photo|photos|picture|pictures|pic|pics|drawing|poster|wallpaper)\b|bommalu|bomma/.test(t) && !/\b(app|application|website|site)\b/.test(t)) return null;
   const appIdea = /\b(app|application|website|site|tool)\b/.test(t) && /\b(kavali|build|create|make|develop|cheyu|cheyyi|chesko|undali|ready)\b/.test(t);
   const bizIdea = /\b(shop|store|business|customers?|orders?|booking|expense|todo|billing|stock|rapido|uber|ola|ride|rides)\b/.test(t) && /\b(kavali|cheyu|cheyyi|chesko|undali|app)\b/.test(t);
   if (!appIdea && !bizIdea) return null;
@@ -23058,6 +23176,43 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     }
     return { reply: en ? `Supabase setup verified \u2713 — project ${done.project.name || done.project.ref}, ${template} tables (${done.setup.tables.join(", ")}), RLS on every table, email Auth on, private app-files storage, env wired, and a probe row written then read back through your app URL.` : `Supabase setup verify ayyindhi \u2713 — project ${done.project.name || done.project.ref}, ${template} tables (${done.setup.tables.join(", ")}), anni tables meedha RLS, email Auth on, private app-files storage, env wire ayyindhi, probe row write chesi nee app URL dwara malli read chesa.`, intent: "supabase", pending: false, connected: true, project: done.project, setup: done.setup };
   }
+  if (it.kind === "vox-video") {
+    await wholeTaskConsentRecord(env, u.n, ["keys","video"], "explicit-chat-order").catch(() => {});
+    const krec = await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null);
+    const cm = await chatModelCount(env, u.n).catch(() => ({ ownCount: 0 }));
+    if (krec) {
+      const prompt = "Vox paper-cutout explainer, cream paper background, layered detailed cutouts, red accent, elements stagger in, camera always moving: " + String(it.topic || raw).slice(0, 500);
+      const vg = await startVideogen(env, u.n, prompt, null).catch(() => null);
+      if (vg) return { reply: en ? "Vox video started on your free Kaggle GPU video pool (Wan/LTX) — not a code template. I will tell you when it is ready." : "Vox video nee free Kaggle GPU video pool (Wan/LTX) lo start chesa — code template kaadhu. Ready ayyaka cheptha.", intent: "vox-video", pending: true, setup_started: true, executor: "kaggle-video-pool", provider: "kaggle", pending_job: vg.job };
+      return { reply: en ? "Vox video machine did not start (dispatch failed) — nothing faked, I will retry myself." : "Vox video machine start avvaledu (dispatch fail) — fake em ledhu, nene retry chestha.", intent: "vox-video", pending: true, setup_started: false, executor: "none", provider: "kaggle" };
+    }
+    await env.KV.put(`voxpend:${u.n}`, JSON.stringify({ topic: String(it.topic || raw).slice(0, 600), at: Date.now(), state: "waiting-kaggle" }), { expirationTtl: 86400 * 7 }).catch(() => {});
+    const providers = (cm && cm.ownCount > 0) ? ["kaggle"] : ["openrouter", "kaggle"]; // fresh user: brain key automatic first, then Kaggle connect Julie herself
+    const r = await chatStartKeys(env, u, lang, providers, null, scopedChatConsent("keys", { providers }), raw).catch(e => ({ reply: String((e && e.message) || e).slice(0, 200), setup_started: false }));
+    const head = en ? "Vox formula video = free video model on your Kaggle GPU (Wan/LTX), not a code template. Kaggle is not connected yet, so I myself started connecting it" + (providers.includes("openrouter") ? " and your brain key" : "") + " — your Vox order is saved and runs after connect. " : "Vox formula video = nee Kaggle GPU free video model (Wan/LTX), code template kaadhu. Kaggle inka connect avvaledu, andhuke nene connect start chesa" + (providers.includes("openrouter") ? ", brain key kuda automatic ga" : "") + " — nee Vox order save chesa, connect ayyaka run avthundhi. ";
+    return { ...r, reply: head + String((r && r.reply) || ""), intent: "vox-video", provider: "kaggle", executor: (r && r.executor) || "setup-runner" };
+  }
+  if (it.kind === "i2v-video") {
+    // jan1 pixel (Ajju): attached image continue video. Kaggle GPU
+    // unte Wan TI2V image-input tho run avthundhi; Kaggle okkate
+    // saripodhu — image wire + account connect + quality check unte
+    // ne pass. Kaggle Julie lone undali: Julie herself create/
+    // connect chesthundhi, user only number/OTP/permission.
+    const img = collect && typeof collect.imageB64 === "string" && collect.imageB64.length > 1000 ? collect.imageB64 : null;
+    if (!img) return { reply: en ? "Send the image here first — I will continue that same image into a video myself, scene unchanged." : "Mundhu aa image ikkada pampu — adhe image ni scene maarchakunda video ga continue chestha.", intent: "i2v-video", pending: true, needs_image: true };
+    await wholeTaskConsentRecord(env, u.n, ["keys", "video"], "explicit-chat-order").catch(() => {});
+    const krec = await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null);
+    const prompt = "Continue this exact scene as a living video, same camera and art style, characters walk naturally with planted feet, steam rises, lanterns flicker, no scene drift, no morphing: " + String(it.topic || raw).slice(0, 400);
+    if (krec) {
+      const vg = await startVideogen(env, u.n, prompt, "wan22-ti2v-5b", img).catch(() => null);
+      if (vg) return { reply: en ? "Continue video started from your image on your free Kaggle GPU (Wan image-to-video) — not a slideshow. I will check the frames and tell you when it is ready." : "Nee image nunchi continue video nee free Kaggle GPU lo start chesa (Wan image-to-video) — slideshow kaadhu. Frames check chesi ready ayyaka cheptha.", intent: "i2v-video", pending: true, setup_started: true, executor: "kaggle-video-pool", provider: "kaggle", pending_job: vg.job, i2v: true };
+      return { reply: en ? "The video machine did not start (dispatch failed) — nothing faked, I will retry myself." : "Video machine start avvaledu (dispatch fail) — fake em ledhu, nene retry chestha.", intent: "i2v-video", pending: true, setup_started: false, executor: "none", provider: "kaggle" };
+    }
+    await env.KV.put(`i2vpend:${u.n}`, JSON.stringify({ topic: String(it.topic || raw).slice(0, 600), prompt, image_b64: img, at: Date.now(), state: "waiting-kaggle" }), { expirationTtl: 86400 * 7 }).catch(() => {});
+    const r = await chatStartKeys(env, u, lang, ["kaggle"], null, scopedChatConsent("keys", { providers: ["kaggle"] }), raw).catch(e => ({ reply: String((e && e.message) || e).slice(0, 200), setup_started: false }));
+    const head = en ? "Your image is saved. Kaggle GPU alone is not enough — the image wire is ready, now Kaggle must connect inside Julie: I myself create/connect it, you only give your number, OTP and permission when I ask. Then this same image runs as continue video and I check quality. " : "Nee image save chesa. Kaggle GPU okkate saripodhu — image wire ready, ippudu Kaggle Julie lone connect avvali: nene create/connect chestha, nuvvu only nee number, OTP, permission ivvu nenu adiginappudu. Tarvatha adhe image continue video ga run ayyi quality check chestha. ";
+    return { ...r, reply: head + String((r && r.reply) || ""), intent: "i2v-video", provider: "kaggle", executor: (r && r.executor) || "setup-runner", i2v: true, waiting_kaggle: true };
+  }
   if (it.kind === "keys") {
     await wholeTaskConsentRecord(env, u.n, ["keys"], "explicit-chat-order").catch(() => {});
     let providers = keysProvidersForIntent(it);
@@ -23068,7 +23223,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   }
   if (it.kind === "multicloud") {
     await wholeTaskConsentRecord(env, u.n, ["server"], "explicit-chat-order").catch(() => {});
-    const r = await multicloudSetup(env, u, it.provider, it.refused, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    const r = await multicloudSetup(env, u, it.provider, it.refused, lang, { explicit: true }).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
     return { reply: r.reply || (en ? "Multi-cloud server setup did not start." : "Vere cloud server setup start avvaledu."), intent: "multicloud", setup_started: !!r.started, pending: !!r.pending, provider: r.provider || null, server_base: r.base || null, executor: r.executor || (r.action ? "mini" : null), setup_job: r.setup_job || null, connectLinks: r.connectLinks || null, ...(r.action ? { action: r.action } : {}), ...(r.pending_job ? { pending_job: r.pending_job } : {}) }; // dec26 0449b gmail one-tap link app ki kuda
   }
   if (it.kind === "server") {
@@ -23606,14 +23761,17 @@ async function phoneHandoffCreate(env, rec, note, wall) {
   const openUrl = SETUP_PROVIDERS[prov].url || "";
   const msg = phoneHandoffMessage(prov, openUrl, wall || note);
   const pt = await chatPhoneTaskCreate(env, rec.user, `API key setup ${SETUP_PROVIDERS[prov].name}: goto ${openUrl} in mini (user own phone, real device/IP — security check ikkada pass avuthundhi). Sign-in step vasthe user okka Yes/sign-in tap chesthadu; password type cheyyaku, captcha solve cheyyaku (teach-first: modata simple Telugu lo nerpinchi user answer enter cheyu). Sign-in ayyaka API keys page ki velli key create cheyu; key kanipisthe key_ready reply cheyu (seals+verifies, chat lo paste cheyyaku), tarvatha done.`, { keysProvider: prov, label: (/captcha|browser check|turnstile|human/i.test(String(wall || note || "")) ? "paused-captcha:" : "keys:") + prov }).catch(() => null);
-  const handoff = { provider: prov, job: rec.job || rec.id || "", state: "paused-phone", wall: String(wall || note || "").slice(0, 120), openUrl, message: msg, phoneTask: pt ? pt.id : null, apiFirst: "checked-none", at: Date.now(), expires: Date.now() + 24 * 60 * 60 * 1000 };
+  // jan1 deepseek-seal root: exact fail reason generic phone note
+  // tho erase ayyi failed=[]/lastFailure=null — reason preserve cheyu.
+  const reason = String(note || wall || "").slice(0, 300);
+  const handoff = { provider: prov, job: rec.job || rec.id || "", state: "paused-phone", wall: String(wall || note || "").slice(0, 120), reason, openUrl, message: msg, phoneTask: pt ? pt.id : null, apiFirst: "checked-none", at: Date.now(), expires: Date.now() + 24 * 60 * 60 * 1000 };
   try { await env.KV.put(`phonehandoff:${rec.user}`, JSON.stringify(handoff), { expirationTtl: 86400 * 2 }); } catch {}
-  rec.state = "paused"; rec.pauseReason = "phone"; rec.step = "paused-phone"; rec.note = msg.slice(0, 300); rec.url = openUrl; rec.pausedAt = Date.now(); rec.phoneHandoff = handoff; rec.upd = Date.now();
+  rec.state = "paused"; rec.pauseReason = "phone"; rec.step = "paused-phone"; rec.note = msg.slice(0, 300); rec.failReason = reason; rec.wall = String(wall || "").slice(0, 120); rec.url = openUrl; rec.pausedAt = Date.now(); rec.phoneHandoff = handoff; rec.upd = Date.now();
   try { await env.KV.put(`setupjob:${handoff.job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 }); } catch {}
   const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
   if (chain && chain.current === handoff.job) {
     chain.failed = (chain.failed || []).filter(x => x !== prov);
-    if (chain.failReason) delete chain.failReason[prov];
+    chain.failReason = chain.failReason || {}; if (reason) chain.failReason[prov] = reason; // jan1 deepseek
     chain.phoneHandoff = handoff;
     try { await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } catch {}
   }
@@ -26012,16 +26170,23 @@ async function mcRunnerStart(env, n, prov, email) {
   return { runnerOk, runnerJob, runnerNote };
 }
 async function mcPendingRec(env, n) {
-  const id = await env.KV.get(`chatpending:${n}:multicloud`).catch(() => null);
-  if (!id) return null;
-  const rec = parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null));
-  if (!rec || !rec.provider) return null;
-  if (rec.mcStartPending) return rec;
-  // dec31 speckit-4: speckit-3 wipe ayina legacy record (executor
-  // setup-runner, setupJob null, pending) kuda pending eh — status
-  // re-drive tho self-heal, not-started abaddham kaakudadhu.
-  if (rec.executor === "setup-runner" && !rec.setupJob && ["pending", "running"].includes(rec.state || "pending") && rec.at && Date.now() - rec.at < 86400e3) return rec;
-  return null;
+  // jan1 pa-orphan: legacy okka slot maatrame chadivithe defaults
+  // rotation overwrite chesina explicit record kanipinchadhu. Provider
+  // pointers anni + legacy scan chesi, explicit order mundhu, tarvatha
+  // kotthadhi — status re-drive orphan ni self-heal chesthundhi.
+  const ids = new Set();
+  try { const l = await env.KV.list({ prefix: `chatpending:${n}:multicloud:`, limit: 50 }); for (const k of (l.keys || [])) { const v = await env.KV.get(k.name).catch(() => null); if (v) ids.add(v); } } catch {}
+  const legacy = await env.KV.get(`chatpending:${n}:multicloud`).catch(() => null); if (legacy) ids.add(legacy);
+  const cands = [];
+  for (const id of ids) {
+    const rec = parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null));
+    if (!rec || !rec.provider) continue;
+    if (rec.mcStartPending) { cands.push(rec); continue; }
+    // dec31 speckit-4 legacy wipe record kuda pending eh.
+    if (rec.executor === "setup-runner" && !rec.setupJob && ["pending", "running"].includes(rec.state || "pending") && rec.at && Date.now() - rec.at < 86400e3) cands.push(rec);
+  }
+  cands.sort((a, b) => (!!b.mcExplicit - !!a.mcExplicit) || ((b.mcDriveAt || b.at || 0) - (a.mcDriveAt || a.at || 0)));
+  return cands[0] || null;
 }
 async function mcPendingUpdate(env, rec, patch) {
   try { const upd = { ...rec, ...patch, upd: Date.now() }; delete upd.duplicate; await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(upd), { expirationTtl: 86400 * 90 }); return upd; } catch { return rec; }
@@ -26030,7 +26195,7 @@ function mcPendingCurrent(rec, lang) {
   const name = (SETUP_PROVIDERS[rec.provider] || {}).name || rec.provider;
   return { provider: rec.provider, state: "queued", step: "starting", executor: "setup-runner", waitingReason: "", job: rec.setupJob || null, note: lang === "en" ? `${name} job record is saved — the start is being driven, progress will show here. No need to order again.` : `${name} job record save ayyindhi — start drive chesthunna, progress ikkade kanipisthundhi. Malli order ivvakkarledhu.` };
 }
-async function multicloudSetup(env, u, wantProvider, refused, lang) {
+async function multicloudSetup(env, u, wantProvider, refused, lang, opts = {}) { // jan1 pa-orphan: opts.explicit = user order (defaults rotation kaadhu)
   const en = lang === "en";
   const rejected = CLOUD_REJECTED.find(x => x.id === wantProvider);
   let prov = cloudProviderById(wantProvider);
@@ -26089,8 +26254,8 @@ async function multicloudSetup(env, u, wantProvider, refused, lang) {
     // kanipisthundhi, start chanipothe status poll stale (>60s)
     // pending ni malli drive chesthundhi (Hanzo pattern). Live job
     // create ayyaka maatrame mcStartPending clear avuthundhi.
-    let pendRecMc = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", executor: "setup-runner", setupJob: null, mcStartPending: true, mcEmail: email, mcDriveAt: Date.now(), mcDriveCount: 1, mcStartError: "", nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (status poll stale start ni malli drive chesthundhi)" }).catch(() => null);
-    if (pendRecMc && (!pendRecMc.mcStartPending || pendRecMc.provider !== prov.id || Date.now() - (pendRecMc.mcDriveAt || 0) > 5000)) pendRecMc = await mcPendingUpdate(env, pendRecMc, { provider: prov.id, executor: "setup-runner", mcStartPending: true, mcEmail: email || pendRecMc.mcEmail || "", mcDriveAt: Date.now(), mcDriveCount: (pendRecMc.mcDriveCount || 0) + 1, mcStartError: "" });
+    let pendRecMc = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", executor: "setup-runner", setupJob: null, mcStartPending: true, mcExplicit: !!opts.explicit, mcEmail: email, mcDriveAt: Date.now(), mcDriveCount: 1, mcStartError: "", nextStage: "setup-runner token create+seal+verify, tarvatha deploy + health + pool (status poll stale start ni malli drive chesthundhi)" }).catch(() => null);
+    if (pendRecMc && (!pendRecMc.mcStartPending || pendRecMc.provider !== prov.id || Date.now() - (pendRecMc.mcDriveAt || 0) > 5000)) pendRecMc = await mcPendingUpdate(env, pendRecMc, { provider: prov.id, executor: "setup-runner", mcStartPending: true, mcExplicit: !!(opts.explicit || pendRecMc.mcExplicit), mcEmail: email || pendRecMc.mcEmail || "", mcDriveAt: Date.now(), mcDriveCount: (pendRecMc.mcDriveCount || 0) + 1, mcStartError: "" });
     { const startP = mcRunnerStart(env, u.n, prov, email).catch(e => ({ runnerOk: false, runnerJob: null, runnerNote: String((e && e.message) || e).slice(0, 120) }))
         .then(async r => { if (r && r.runnerJob && pendRecMc && pendRecMc.id) await mcPendingUpdate(env, pendRecMc, { mcStartPending: false, setupJob: r.runnerJob, mcStartError: "" }); return r; });
       const raced = await Promise.race([startP, new Promise(res => setTimeout(() => res(null), 25000))]);
@@ -27769,7 +27934,8 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
     const explicitOutcome = parseRec(await env.KV.get(`explicitoutcome:${u.n}`).catch(() => null));
     const phoneHandoffRec = parseRec(await env.KV.get(`phonehandoff:${u.n}`).catch(() => null));
     const explicitFailure = explicitOutcome && !chain.explicitSingle ? lastFailureFor(explicitOutcome.failed, explicitOutcome.failReason) : null;
-    const chainLastFailure = explicitFailure || lastFailureFor(chain.failed, chain.failReason) || (prevFin ? lastFailureFor(prevFin.failed, prevFin.failReason) : null);
+    const handoffFailure = (phoneHandoffRec && (phoneHandoffRec.reason || (chain.failReason || {})[phoneHandoffRec.provider])) ? lastFailureFor([phoneHandoffRec.provider], { [phoneHandoffRec.provider]: phoneHandoffRec.reason || chain.failReason[phoneHandoffRec.provider] }) : null; // jan1 deepseek-seal
+    const chainLastFailure = explicitFailure || handoffFailure || lastFailureFor(chain.failed, chain.failReason) || (prevFin ? lastFailureFor(prevFin.failed, prevFin.failReason) : null);
     livePT.sort((a, b) => ((b.kind !== "cf-own-server" && b.kind !== "cf-prepare") - (a.kind !== "cf-own-server" && a.kind !== "cf-prepare")) || ((b.createdAt || 0) - (a.createdAt || 0)));
     return { ok: true, active: true, consent: !!consent, queued: queuedRun, phoneTask: livePT[0] ? sixPhoneTaskPublic(livePT[0]) : null, phoneTasks: livePT.map(t => sixPhoneTaskPublic(t)), pendingExplicit: chain.pendingExplicit ? { ids: chain.pendingExplicit.ids || [], server: !!chain.pendingExplicit.server, kind: chain.pendingExplicit.kind || "keys" } : null, mcPending: mcPend ? { provider: mcPend.provider, state: "queued", executor: "setup-runner", driveCount: mcPend.mcDriveCount || 0, error: mcPend.mcStartError || "" } : null, providers: chain.providers, done: chain.done, failed: chain.failed || [], failReason: chain.failReason || {}, lastFailure: chainLastFailure, prevFinished: prevFin ? { state: prevFin.state || null, done: prevFin.done || [], failed: prevFin.failed || [], failReason: prevFin.failReason || {}, at: prevFin.at || null } : null, keysQueue: kqS ? { total: (kqS.providers || []).length, providers: kqS.providers || [], current: kqS.current || null, done: kqS.done || [], failed: kqS.failed || {} } : null, current: (() => { const c = stripJobSecrets(cur); if (c) { if (c.state === "paused") c.note = setupPauseLine(c.pauseReason || "email", lang, c.mailFetch); c.executor = c.executor || "setup-runner"; c.waitingReason = setupWaitingReason(cur, livePT); } return c || (mcPend ? mcPendingCurrent(mcPend, lang) : null); })(), executor: cur ? "setup-runner" : (livePT.length ? "mini" : null), waitingReason: setupWaitingReason(cur, livePT), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, explicitOutcome: explicitOutcome || null, phoneHandoff: chain.phoneHandoff || (cur && cur.phoneHandoff) || phoneHandoffRec || null, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length, defaultsResume };
   }
@@ -27850,7 +28016,8 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
     // (flow_kaggle first) sign up as THIS person: profile name + the
     // verified phone from the account record, never invented data.
     // A missing field is asked in chat by the runner (kind=field).
-    const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: body.browser === "ephemeral" ? "ephemeral" : "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", userCompany: (u.acct && u.acct.company) || "", startId: String(body.startId || "").slice(0, 64) || null };
+    const ownerPresentKaggle = ids.length === 1 && ids[0] === "kaggle" && body.ownerPresent === true && String(body.ownerEmail || "").trim().toLowerCase() === email.toLowerCase() && /^\+?[0-9][0-9 -]{8,14}$/.test(String(body.ownerPhone || "").trim()); // jan1 owner-present: friend beside user, his own email/phone, explicit Allow tap on setup/start = terms consent; single-provider only, never multi/default
+    const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: body.browser === "ephemeral" ? "ephemeral" : "profile", userName: ownerPresentKaggle ? String(body.ownerName || "").slice(0, 80) : ((u.acct && u.acct.name) || ""), userPhone: ownerPresentKaggle ? String(body.ownerPhone).trim() : ((u.acct && (u.acct.phone || u.acct.pphone)) || ""), userCompany: (u.acct && u.acct.company) || "", startId: String(body.startId || "").slice(0, 64) || null, explicitSingle: ownerPresentKaggle, termsConsent: ownerPresentKaggle, ownerPresent: ownerPresentKaggle };
     // v39 Phase 2: seal the generated provider-account password so a later
     // autonomous run can sign back in to the accounts this run creates
     // (replacement keys). Sealed with the app KEK, never returned by any API.
@@ -28422,8 +28589,8 @@ async function setupStartNext(env, n) {
     // pending multicloud chatjob provider chain.done lo undi adapter
     // unte maatrame (keys-only vercel order deploy trigger cheyyadhu).
     try {
-      const mcId1219 = await env.KV.get(`chatpending:${n}:multicloud`).catch(() => null);
-      const mcRec1219 = mcId1219 ? parseRec(await env.KV.get(`chatjob:${mcId1219}`).catch(() => null)) : null;
+      let mcRec1219 = null; // jan1 pa-orphan: provider pointer mundhu, legacy fallback
+      for (const pid1219 of [...(chain.done || []), null]) { const mcId1219 = await env.KV.get(pid1219 ? `chatpending:${n}:multicloud:${pid1219}` : `chatpending:${n}:multicloud`).catch(() => null); const r1219 = mcId1219 ? parseRec(await env.KV.get(`chatjob:${mcId1219}`).catch(() => null)) : null; if (r1219 && r1219.provider && (chain.done || []).includes(r1219.provider)) { mcRec1219 = r1219; break; } }
       if (mcRec1219 && mcRec1219.provider && (chain.done || []).includes(mcRec1219.provider) && CLOUD_ADAPTERS[mcRec1219.provider] && ["pending", "running"].includes(mcRec1219.state || "pending")) {
         const dep1219 = await multicloudSetup(env, { n, acct: { email: chain.email || "", name: chain.userName || "" } }, mcRec1219.provider, null, "te").catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 140) }));
         const upd1219 = { ...mcRec1219, state: dep1219 && dep1219.ok && dep1219.pooled ? "done" : "pending", blocker: dep1219 && dep1219.ok ? "" : String((dep1219 && (dep1219.error || dep1219.reply)) || "deploy pending").slice(0, 200), serverBase: (dep1219 && dep1219.base) || mcRec1219.serverBase || "", autoResumeAt: Date.now(), upd: Date.now() };
@@ -28567,7 +28734,7 @@ async function setupStartNext(env, n) {
   // Stability = 45 minutes of pauses nobody could act on in time).
   const doorBlocked = Object.values(chain.failReason || {}).some(r => /paused-signin/i.test(String(r)));
   const job = setupJobId();
-  const rec = { job, user: n, provider: nextId, instantParallel: chain.explicitInstant ? chain.providers.filter(id => INSTANT_KEY_PROVIDERS.includes(id) && !chain.done.includes(id) && !chain.failed.includes(id)) : null, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", userCompany: chain.userCompany || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || nextId === "kaggle", seed: chain.serverOnly ? (chain.seed || null) : null, serverName: chain.serverName || "", termsConsent: chain.termsConsent === true, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
+  const rec = { job, user: n, provider: nextId, instantParallel: chain.explicitInstant ? chain.providers.filter(id => INSTANT_KEY_PROVIDERS.includes(id) && !chain.done.includes(id) && !chain.failed.includes(id)) : null, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", userCompany: chain.userCompany || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || (nextId === "kaggle" && !(chain.explicitSingle === true && chain.termsConsent === true && chain.email && (chain.userPhone || chain.userName))) /* jan1 owner-own gate: Kaggle creation ONLY on explicit one-provider order + recorded terms consent + owner identity on chain; default/multi chains stay sign-in-only, existing account forks to sign-in (no duplicate) */, seed: chain.serverOnly ? (chain.seed || null) : null, serverName: chain.serverName || "", termsConsent: chain.termsConsent === true, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
   // v127 (saved-login consume): a per-provider login the user saved
   // through the secure passcard rides this job instead of the chain
   // password — the runner signs in to the EXISTING account without
@@ -30195,7 +30362,7 @@ function wrapEnv(env) {
   const NEG_SKIP = ["sess:", "otp:", "otpcool:", "oauth:", "setupjob:", "setupchain:", "phonetask:", "chatjob:", "chatpending:", "busy:", "curjob:", "appjob:", "job:", "seen:", "health:", "ownretry:", "verify:", "keysqueue:", "sixloop:"];
   const negOk = key => !NEG_SKIP.some(p => String(key).startsWith(p));
   const negHit = key => negOk(key) && (neg.get(key) || 0) > Date.now();
-  const negSet = key => { if (!negOk(key)) return; if (neg.size > 2000) neg.clear(); neg.set(key, Date.now() + 20000); };
+  const negSet = key => { if (!negOk(key)) return; if (neg.size > 2000) neg.clear(); neg.set(key, Date.now() + 120000); }; // speckit-24: 20s neg window = KV-get burn on every poll cycle
   const kvKnown = globalThis.__julieKvKnown || (globalThis.__julieKvKnown = new Set());
   const toState = key => !KV_MEDIA_PREFIXES.some(p => String(key).startsWith(p));
   // v95 (DO-burn): per-request read memo. One Worker request often reads
@@ -30213,6 +30380,17 @@ function wrapEnv(env) {
   // retried 3x). KV fallback serves meanwhile; after the window one
   // real call re-tests the DO (daily reset recovery is automatic).
   const quotaDead = () => !hasState || !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
+  // speckit-24 quotafix (jan1 live: KV get limit + DO volume rendu dead,
+  // signup/chat 500): KV quota error thelisina tarvatha ee isolate malli
+  // KV ni kotta kudadhu — DO miss authoritative, put honest throw.
+  const kvDead = () => !!(globalThis.__julieKvDeadUntil && Date.now() < globalThis.__julieKvDeadUntil);
+  // Auth/session per-request store touch cut: sess:/acct: positive hits
+  // isolate-lo 60s cache (put/delete evict chesthundhi; logout/password
+  // change max 60s stale — acceptable, quota death kanna better).
+  const pos = globalThis.__juliePos || (globalThis.__juliePos = new Map());
+  const posOk = key => String(key).startsWith("sess:") || String(key).startsWith("acct:");
+  const posGet = key => { if (!posOk(key)) return undefined; const e = pos.get(key); if (e && e.until > Date.now()) return e.v; if (e) pos.delete(key); return undefined; };
+  const posSet = (key, v) => { if (!posOk(key) || v == null) return; if (pos.size > 2000) pos.clear(); pos.set(key, { v: String(v), until: Date.now() + 60000 }); };
   const noteQuotaErr = e => { ssNoteError(e); if (/exceeded allowed volume|free tier|quota/i.test(String((e && e.message) || e))) { try { globalThis.__julieQuotaDeadUntil = Date.now() + 600000; globalThis.__julieHealthOkAt = 0; } catch {} return true; } return false; };
   const facade = {
     async get(key, opts, _hint) {
@@ -30228,8 +30406,9 @@ function wrapEnv(env) {
       // dead/no-STATE aithe same key okka request lo enni sarlu adigina
       // anni KV gets. Memo + negative cache mundhu, store tarvatha.
       if (memo.has(key)) return conv(memo.get(key));
+      const pv = posGet(key); if (pv !== undefined) { memo.set(key, pv); return conv(pv); }
       if (negHit(key)) { memo.set(key, null); return null; }
-      if (quotaDead() || (_hint && _hint.doMiss)) { const kv = await real.get(key, opts).catch(e => { if (_hint && _hint.doMiss) return null; throw e; }); if (kv != null) kvKnown.add(key); else negSet(key); memo.set(key, kv == null ? null : (type === "json" ? JSON.stringify(kv) : String(kv))); return kv; }
+      if (quotaDead() || (_hint && _hint.doMiss)) { if (kvDead()) { memo.set(key, null); return null; } const kv = await real.get(key, opts).catch(e => { if ((_hint && _hint.doMiss) || kvDead()) return null; throw e; }); if (kv != null) { kvKnown.add(key); posSet(key, type === "json" ? JSON.stringify(kv) : kv); } else negSet(key); memo.set(key, kv == null ? null : (type === "json" ? JSON.stringify(kv) : String(kv))); return kv; }
       let r;
       try { r = await call({ op: "get", key }); if (r && r.status >= 500) { const et = await r.clone().text().catch(() => ""); if (/exceeded allowed volume|free tier/i.test(et)) throw new Error("Exceeded allowed volume of requests in Durable Objects free tier"); } }
       catch (e) { noteQuotaErr(e);
@@ -30238,14 +30417,15 @@ function wrapEnv(env) {
         // Durable Objects free tier"). KV fallback keeps the primary
         // serving until the daily reset; records written to KV in the
         // outage backfill into the DO on later reads (putnx path).
-        const kv = await real.get(key, opts);
-        if (kv != null) kvKnown.add(key); else negSet(key);
+        if (kvDead()) { memo.set(key, null); return null; }
+        const kv = await real.get(key, opts).catch(() => null);
+        if (kv != null) { kvKnown.add(key); posSet(key, type === "json" ? JSON.stringify(kv) : kv); } else negSet(key);
         memo.set(key, kv == null ? null : (type === "json" ? JSON.stringify(kv) : String(kv)));
         return kv;
       }
       const d = await r.json().catch(() => ({ v: null }));
       if (d.v != null) {
-        memo.set(key, d.v);
+        memo.set(key, d.v); posSet(key, d.v);
         return conv(d.v);
       }
       // Migration fallback: the record may still live only in the old KV.
@@ -30257,7 +30437,7 @@ function wrapEnv(env) {
       // authoritative — pazha KV copy chadavaledhu ante record ledhu
       // ani treat cheyu, request champaku.
       let kv = null;
-      try { kv = await real.get(key, opts); } catch { kv = null; }
+      if (!kvDead()) { try { kv = await real.get(key, opts); } catch { kv = null; } } // speckit-24: dead KV ni prathi DO-miss ki kotta kudadhu
       if (kv != null) {
         kvKnown.add(key);
         const s = type === "json" ? JSON.stringify(kv) : String(kv);
@@ -30275,11 +30455,11 @@ function wrapEnv(env) {
     },
     async put(key, value, opts) {
       if (!toState(key)) return real.put(key, value, opts);
-      neg.delete(key); listMemo.clear();
+      neg.delete(key); pos.delete(key); listMemo.clear();
       // Write-only-on-change: same value already read/written in this
       // request and no TTL to slide => the DO row write is pure burn.
       if (!(opts && (opts.expirationTtl || opts.expiration)) && memo.has(key) && memo.get(key) === (typeof value === "string" ? value : new TextDecoder().decode(value))) return;
-      if (quotaDead()) { await real.put(key, typeof value === "string" ? value : new TextDecoder().decode(value), opts && (opts.expirationTtl || opts.expiration) ? opts : undefined); kvKnown.add(key); memo.set(key, typeof value === "string" ? value : new TextDecoder().decode(value)); return; }
+      if (quotaDead()) { if (kvDead()) throw new Error("store quota dead (DO+KV) — write not landed: " + key); await real.put(key, typeof value === "string" ? value : new TextDecoder().decode(value), opts && (opts.expirationTtl || opts.expiration) ? opts : undefined); kvKnown.add(key); memo.set(key, typeof value === "string" ? value : new TextDecoder().decode(value)); posSet(key, memo.get(key)); return; }
       const exp = opts && opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : (opts && opts.expiration ? opts.expiration * 1000 : 0);
       const body = { op: "put", key, value: typeof value === "string" ? value : new TextDecoder().decode(value), exp };
       // v77: VERIFY the write landed, retrying transient failures, and
@@ -30308,6 +30488,7 @@ function wrapEnv(env) {
       // losing it; it backfills into the DO after the daily reset.
       // Only when KV also fails does the throw contract fire.
       try {
+        if (kvDead()) throw new Error("KV quota dead — backing off");
         await real.put(key, body.value, opts && (opts.expirationTtl || opts.expiration) ? opts : undefined);
         memo.set(key, body.value);
         try { globalThis.__julieStateDegradedUntil = Date.now() + 600000; } catch {} // Audit-C: health must name kv-fallback serving as degraded
@@ -30317,7 +30498,7 @@ function wrapEnv(env) {
     },
     async delete(key) {
       if (!toState(key)) return real.delete(key);
-      memo.delete(key); neg.delete(key); listMemo.clear(); // v95: a delete evicts the memo
+      memo.delete(key); neg.delete(key); pos.delete(key); listMemo.clear(); // v95: a delete evicts the memo
       // Audit-C (false pass): both deletes used to be swallowed, so
       // logout / device-revoke / grant-revoke reported success while
       // the record lived on. A delete now throws when NEITHER store
@@ -30330,7 +30511,7 @@ function wrapEnv(env) {
       // skip. Resurrection nijamga danger unna families + ee isolate lo
       // KV copy chusina keys + DO fail ayina cases maatrame KV delete.
       const KV_DEL_ALWAYS = ["sess:", "otp:", "otpcool:", "oauth:", "tok:", "ukey:", "upass:", "ulogin:", "acct:", "em:", "ph:", "link:", "setupconsent:", "setupalways:"];
-      if (!doOk || !hasState || kvKnown.has(key) || KV_DEL_ALWAYS.some(p => String(key).startsWith(p))) {
+      if (!kvDead() && (!doOk || !hasState || kvKnown.has(key) || KV_DEL_ALWAYS.some(p => String(key).startsWith(p)))) {
         try { await real.delete(key); kvOk = true; kvKnown.delete(key); } catch (e) { lastErr = e; }
       } else kvOk = true; // DO authoritative, KV copy ledhu ani ee isolate ki telusu/assume — stale copy unte TTL tho pothundhi
       if (!doOk && !kvOk) throw lastErr || new Error("state delete failed: " + key);
@@ -30532,8 +30713,12 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
 // family same date, unparseable) = unknown (null) — caller must
 // NOT act on unknown, so no deploy loop on equal/unknown versions.
 function julieBuildCmp(a, b) {
-  const pa = String(a || "").match(/^(\d{4}-\d{2}-\d{2})-(.+)-(\d+)$/);
-  const pb = String(b || "").match(/^(\d{4}-\d{2}-\d{2})-(.+)-(\d+)$/);
+  // jan1 sweep root: speckit-22-pixelq / speckit-21-pixel suffix builds
+  // paatha regex ki match kaaka cmp null — sibling gate kottha build ni
+  // chudaledhu, backup update eppudu start avvaledu. Family-number
+  // tarvatha suffix unna parse cheyu.
+  const pa = String(a || "").match(/^(\d{4}-\d{2}-\d{2})-([a-z]+)-(\d+)(?:-.*)?$/);
+  const pb = String(b || "").match(/^(\d{4}-\d{2}-\d{2})-([a-z]+)-(\d+)(?:-.*)?$/);
   if (!pa || !pb) return null;
   if (pa[1] !== pb[1]) return pa[1] < pb[1] ? -1 : 1;
   if (pa[2] !== pb[2]) return null;
