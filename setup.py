@@ -8234,6 +8234,12 @@ def flow_kaggle(page, job, cfg):
         if not payload:
             return _fail("Kaggle API token create avvaledu — Settings > API step lo download raaledhu (step: token creation). Take Control tho try cheyyi.")
         return _ok(key=payload, extra={"created": True, "signinFirst": True})
+    if not job.get("termsConsent"):
+        # jan1 owner-own gate (defense in depth): creation path needs
+        # the owner's recorded terms consent on the job; without it
+        # fail closed labelled — never create on a bare dispatch.
+        return _fail("Kaggle account create cheyyaledhu — nee terms consent record ledu. Kaggle account create cheyu ani clear ga cheppu, appudu nee own identity tho ne start chestha.",
+                     extra={"no_retry": True, "wall": "terms-consent-missing"})
     ident = creation_identity(page, job)
     if ident.get("stopped"):
         return _stopped()
@@ -8270,6 +8276,14 @@ def flow_kaggle(page, job, cfg):
                      "button:has-text('Create account')", "a:has-text('Create account')",
                      "button:has-text('Sign up')", "a:has-text('Sign up')"])
         page.wait_for_timeout(2000)
+        # jan1 root fix: Kaggle shell shows SSO choices first; email form
+        # hides behind 'Register with Email' (live paused-signin root).
+        if not (_visible(page, _AUTH_PASS) and _visible(page, _AUTH_EMAIL)):
+            click(page, ["button:has-text('Register with Email')", "a:has-text('Register with Email')",
+                         "button:has-text('Sign in with Email')", "a:has-text('Sign in with Email')",
+                         "button:has-text('Continue with Email')", "a:has-text('Continue with Email')",
+                         "text=Register with Email", "text=Sign in with Email"])
+            page.wait_for_timeout(2500)
         has_pass = _visible(page, _AUTH_PASS)
         has_email = _visible(page, _AUTH_EMAIL)
         if not (has_pass and has_email):
@@ -8414,7 +8428,7 @@ def flow_kaggle(page, job, cfg):
 
     # 5) Phone verification — Kaggle requires it before API/GPU use.
     progress("running", "phone-verify", "Kaggle phone verification chesthunna — code chat lo adugutha.", cfg["keys_url"])
-    if nav_wait(cfg["keys_url"], want_input=False):
+    if goto(page, cfg["keys_url"]):  # jan1 rig: nav_wait undefined in flow_kaggle (NameError) — goto is global nav
         page.wait_for_timeout(2500)
         phone_prompt = _page_says(page, ["verify your phone", "phone verification", "add phone"])
         if phone_prompt or _any_visible(page, _KAGGLE_PHONE_INPUTS):
@@ -13162,7 +13176,7 @@ FLOWS = {
                "login_url": "https://bitbucket.org/account/signin/",
                "keys_url": "https://bitbucket.org/account/settings/app-passwords/", "flow": "bitbucket",
                "key_patterns": []},
-    "kaggle": {"name": "Kaggle", "url": "https://www.kaggle.com/account/login",
+    "kaggle": {"name": "Kaggle", "url": "https://www.kaggle.com/account/login?phase=startRegisterTab",
                "login_url": "https://www.kaggle.com/account/login",
                "keys_url": "https://www.kaggle.com/settings", "flow": "kaggle",
                "key_patterns": [r"\b([0-9a-f]{32})\b"]},
