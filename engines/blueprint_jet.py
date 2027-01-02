@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Blueprint360 jet-engine explainer for Julie runner (v3, 2027-01-02).
+"""Blueprint360 jet-engine explainer for Julie runner (v4 CLARITY, 2027-01-02).
 
-Ajju rejected v2 ("bagoledhu"): hero too small, translucent casing with
-flat discs showing through, details invisible, no music. v3 fixes:
-- Hero fills the frame; solid shaded nacelle with a cutaway window
-  (upper-front casing removed) so interior parts read as real parts,
-  not discs behind glass.
-- Real-life colours with lambert-style shading: silver fan, titanium
-  compressor stack, copper pipes, orange combustion cans + flame,
-  heat-blued turbine, dark exhaust cone. Blueprint grid, dimension
-  lines and labels stay as overlay.
+Ajju rejected v3: "clear ga visible ledhu, konni colours same
+undadam valla chaala parts confusing ga unnay" - grey casing covered
+the engine and fan/compressor/exhaust were all grey-silver alike.
+v4 CLARITY fixes:
+- Every part owns ONE distinct saturated colour, none similar:
+  FAN sky blue, COMPRESSOR teal-green, COMBUSTION orange-red,
+  TURBINE gold, EXHAUST magenta-purple. Casing is a thin light
+  outline only - it never grey-covers the parts.
+- Explaining a part: ONLY that part full bright + thick white
+  outline + BIG label in the part colour; every other part is
+  desaturated grey at 0.35x. One part at a time.
+- Always-on colour legend (5 chips + names, top-right corner).
+- Plain dark background, faint grid, no competing decor; closer
+  camera on the explained part; big AIR IN / THRUST OUT arrows;
+  one exploded-view beat (parts spread along the axis, labelled).
 - Small details sized to be seen in close-ups: bolt rings, fuel
   pipes/nozzles, panel seams, wiring loom, sensor probes, rivets.
 - Camera: move 1.6s to explained part, pause >=4s, highlight part +
@@ -33,31 +39,34 @@ MOVE_S, PAUSE_MIN_S = 1.6, 4.0
 VOICE = "en-US-AriaNeural"
 
 PARTS = [
-    ("FAN",         -4.55, 2.12, (208, 217, 228)),
-    ("COMPRESSOR",  -2.00, 1.45, (148, 168, 192)),
-    ("COMBUSTION",   0.85, 1.10, (255, 142, 42)),
-    ("TURBINE",      2.55, 1.22, (156, 138, 205)),
-    ("EXHAUST",      4.45, 0.95, (96, 102, 118)),
+    ("FAN",         -4.55, 2.12, (120, 200, 255)),   # bright sky blue
+    ("COMPRESSOR",  -2.00, 1.45, (0, 200, 170)),     # teal-green
+    ("COMBUSTION",   0.85, 1.10, (255, 90, 30)),     # orange-red
+    ("TURBINE",      2.55, 1.22, (255, 200, 40)),    # gold-yellow
+    ("EXHAUST",      4.45, 0.95, (200, 90, 220)),    # magenta-purple
 ]
+PART_COL = {name: col for name, _x, _r, col in PARTS}
 DETAIL_CHECKLIST = {
     "FAN": ["18 swept blades", "spinner cone", "intake lip", "bolt ring"],
     "COMPRESSOR": ["6 stacked discs", "small blades", "copper bleed pipes", "rivets"],
     "COMBUSTION": ["12 fuel cans", "fuel nozzles", "flame glow", "copper fuel pipes"],
-    "TURBINE": ["2 heat-blued discs", "shaft", "sensor probes", "wiring loom"],
-    "EXHAUST": ["exhaust cone", "heat tint bands", "panel seams", "bolt ring"],
+    "TURBINE": ["2 gold discs", "shaft", "sensor probes", "wiring loom"],
+    "EXHAUST": ["magenta exhaust cone", "heat tint bands", "panel seams", "bolt ring"],
 }
 
 # sentence, part, azimuth, elevation, distance  (az -32 -> 328 = 360)
 BEATS = [
-    ("How does this tube push a whole plane through the sky?", None, -32, 14, 7.6),
-    ("First, this huge fan pulls in a river of air.", "FAN", 58, 6, 7.1),
-    ("Most air slips around the core, and that bypass air gives most of the push.", "FAN", 104, 16, 8.8),
-    ("The rest is squeezed tighter and tighter by the compressor.", "COMPRESSOR", 148, 10, 6.2),
-    ("Fuel sprays in and burns, and the air explodes outward with heat.", "COMBUSTION", 196, 12, 5.6),
-    ("That hot rush spins the turbine, which keeps the fan turning.", "TURBINE", 232, 10, 6.2),
-    ("Then everything blasts out of the back, and the plane is pushed forward.", "EXHAUST", 254, 10, 7.6),
-    ("Fan, squeeze, burn, spin, blast. That is a jet engine.", None, 328, 14, 7.6),
+    ("How does this tube push a whole plane through the sky?", None, -32, 14, 7.4),
+    ("First, this huge fan pulls in a river of air.", "FAN", 58, 6, 6.0),
+    ("Most air slips around the core, and that bypass air gives most of the push.", "FAN", 104, 16, 8.4),
+    ("The rest is squeezed tighter and tighter by the compressor.", "COMPRESSOR", 148, 10, 5.2),
+    ("Fuel sprays in and burns, and the air explodes outward with heat.", "COMBUSTION", 196, 12, 4.9),
+    ("That hot rush spins the turbine, which keeps the fan turning.", "TURBINE", 232, 10, 5.2),
+    ("Then everything blasts out of the back, and the plane is pushed forward.", "EXHAUST", 254, 10, 6.2),
+    ("Now pulled apart, piece by piece: fan, compressor, combustion, turbine, exhaust.", None, 310, 16, 10.4),
+    ("Fan, squeeze, burn, spin, blast. That is a jet engine.", None, 328, 14, 7.4),
 ]
+EXPLODE_BEAT = 7  # parts spread along the axis during this beat
 
 # nacelle outer profile: (x, radius)
 PROFILE = [(-5.05, 2.30), (-4.70, 2.44), (-3.40, 2.34), (-1.60, 2.12),
@@ -92,17 +101,17 @@ def _profile_r(x):
     return PROFILE[0][1] if x < PROFILE[0][0] else PROFILE[-1][1]
 
 
-def draw_frame(az, el, dist, target, highlight=None, spin=0.0, t=0.0):
+def draw_frame(az, el, dist, target, highlight=None, spin=0.0, t=0.0, explode=0.0):
     # background: vertical gradient + blueprint grid + vignette feel
-    top = np.array([10, 38, 88], float); bot = np.array([5, 20, 50], float)
+    top = np.array([9, 20, 42], float); bot = np.array([4, 10, 24], float)
     grad = (top[None, None, :] + (bot - top)[None, None, :] *
             np.linspace(0, 1, H)[:, None, None])
     img = Image.fromarray(np.repeat(grad, W, axis=1).astype(np.uint8))
     d = ImageDraw.Draw(img, "RGBA")
-    for gx in range(0, W, 64):
-        d.line([(gx, 0), (gx, H)], fill=GRID + (120,))
-    for gy in range(0, H, 64):
-        d.line([(0, gy), (W, gy)], fill=GRID + (120,))
+    for gx in range(0, W, 96):
+        d.line([(gx, 0), (gx, H)], fill=GRID + (34,))
+    for gy in range(0, H, 96):
+        d.line([(0, gy), (W, gy)], fill=GRID + (34,))
 
     azr, elr = math.radians(az), math.radians(el)
     ca, sa, ce, se = math.cos(azr), math.sin(azr), math.cos(elr), math.sin(elr)
@@ -134,17 +143,30 @@ def draw_frame(az, el, dist, target, highlight=None, spin=0.0, t=0.0):
         s, dep = project([pt])
         dots.append((float(dep[0]), s[0, 0], s[0, 1], r, col))
 
-    def dim_of(name):
-        return 0.52 if (highlight and name != highlight) else 1.0
+    def eff(name, base):
+        # v4 clarity law: while one part is explained, every other part
+        # is desaturated grey dimmed to 0.35x; the explained part is
+        # boosted full bright. No highlight = all parts full colour.
+        if highlight and name != highlight:
+            g = int((0.299 * base[0] + 0.587 * base[1] + 0.114 * base[2]) * 0.35)
+            return (g, g, g)
+        if highlight == name:
+            return _shade(base, 1.15)
+        return base
 
-    casing_dim = 0.78 if highlight else 1.0
+    # exploded-view offsets along the axis
+    OX = {"FAN": -1.7, "COMPRESSOR": -0.85, "COMBUSTION": 0.0,
+          "TURBINE": 0.9, "EXHAUST": 1.8}
+    OX = {k: v * explode for k, v in OX.items()}
+    oxf, oxc, oxb, oxt, oxe = (OX["FAN"], OX["COMPRESSOR"], OX["COMBUSTION"],
+                               OX["TURBINE"], OX["EXHAUST"])
 
     # ---- interior first (painter sort handles order) ----
     # shaft
-    line([(-5.2, 0, 0), (5.3, 0, 0)], (238, 222, 170), 7)
-    line([(-5.2, 0, 0), (5.3, 0, 0)], (120, 105, 70), 2)
+    line([(-5.2 + oxf, 0, 0), (5.3 + oxe, 0, 0)], (105, 112, 124), 7)
+    line([(-5.2 + oxf, 0, 0), (5.3 + oxe, 0, 0)], (55, 60, 70), 2)
 
-    def bladed_disc(x, r, col, nb, blade_w, dim, hub_r=0.30, sweep=0.5):
+    def bladed_disc(x, r, col, nb, blade_w, dim, hub_r=0.30, sweep=0.5, oc=(240, 245, 250)):
         c = _shade(col, dim)
         for si in range(36):  # sector fill: per-sector depth, blades never buried
             sa1 = 2 * math.pi * si / 36; sa2 = 2 * math.pi * (si + 1) / 36
@@ -152,8 +174,7 @@ def draw_frame(az, el, dist, target, highlight=None, spin=0.0, t=0.0):
                   (x, r * math.cos(sa1), r * math.sin(sa1)),
                   (x, r * math.cos(sa2), r * math.sin(sa2))],
                  fill=_shade(c, 0.58) + (255,), outline=None)
-        poly(_ring(x, r), fill=None,
-             outline=_shade((235, 242, 250), dim), width=3)
+        poly(_ring(x, r), fill=None, outline=oc, width=3)
         for i in range(nb):
             a = spin + 2 * math.pi * i / nb
             a2 = a + blade_w
@@ -166,78 +187,78 @@ def draw_frame(az, el, dist, target, highlight=None, spin=0.0, t=0.0):
                  fill=_shade(c, 0.90 + 0.16 * (i % 2)) + (255,),
                  outline=_shade((38, 48, 66), dim), width=1)
         poly(_ring(x, hub_r * r, 28), fill=_shade(c, 1.12) + (255,),
-             outline=_shade((255, 255, 255), dim), width=2)
+             outline=oc, width=2)
 
     # FAN: big swept blades + spinner cone
-    fd = dim_of("FAN")
-    bladed_disc(-4.55, 2.12, PARTS[0][3], 18, 0.34, fd, hub_r=0.24, sweep=0.55)
+    bladed_disc(-4.55 + oxf, 2.12, eff("FAN", PART_COL["FAN"]), 18, 0.34, 1.0,
+                hub_r=0.24, sweep=0.55, oc=eff("FAN", (235, 248, 255)))
     for i in range(24):  # spinner cone shading triangles
         a1 = 2 * math.pi * i / 24; a2 = 2 * math.pi * (i + 1) / 24
         f = 0.55 + 0.5 * max(0.0, math.sin(a1 + 0.7))
-        poly([(-5.45, 0, 0),
-              (-4.55, 0.52 * math.cos(a1), 0.52 * math.sin(a1)),
-              (-4.55, 0.52 * math.cos(a2), 0.52 * math.sin(a2))],
-             fill=_shade((225, 232, 242), f * fd) + (255,), outline=None)
-    dot((-5.45, 0, 0), 5, (255, 210, 90))
+        poly([(-5.45 + oxf, 0, 0),
+              (-4.55 + oxf, 0.52 * math.cos(a1), 0.52 * math.sin(a1)),
+              (-4.55 + oxf, 0.52 * math.cos(a2), 0.52 * math.sin(a2))],
+             fill=_shade(eff("FAN", (170, 225, 255)), f) + (255,), outline=None)
+    dot((-5.45 + oxf, 0, 0), 6, eff("FAN", (255, 255, 255)))
 
     # COMPRESSOR: 6 stacked discs shrinking
-    cd = dim_of("COMPRESSOR")
     for k in range(6):
-        x = -3.25 + k * 0.46
+        x = -3.25 + k * 0.46 + oxc
         r = 1.58 - k * 0.085
-        bladed_disc(x, r, _mix(PARTS[1][3], (110, 132, 162), k / 5),
-                    26, 0.20, cd, hub_r=0.42, sweep=0.3)
+        bladed_disc(x, r, eff("COMPRESSOR", _mix(PART_COL["COMPRESSOR"], (0, 165, 110), k / 5)),
+                    26, 0.20, 1.0, hub_r=0.42, sweep=0.3,
+                    oc=eff("COMPRESSOR", (190, 255, 235)))
         poly(_ring(x, r + 0.07), fill=None,
-             outline=_shade((200, 218, 238), cd), width=2)
+             outline=eff("COMPRESSOR", (120, 240, 210)), width=2)
 
     # COMBUSTION: 12 cans around core + flame
-    bd = dim_of("COMBUSTION")
-    poly(_ring(0.85, 1.02), fill=_shade((120, 52, 18), bd) + (255,),
-         outline=_shade((255, 190, 110), bd), width=3)
+    poly(_ring(0.85 + oxb, 1.02), fill=eff("COMBUSTION", (150, 55, 15)) + (255,),
+         outline=eff("COMBUSTION", (255, 190, 110)), width=3)
     for i in range(12):
         a = 2 * math.pi * i / 12 + 0.26
         cy, cz = 0.82 * math.cos(a), 0.82 * math.sin(a)
         for j in range(10):
             a1 = 2 * math.pi * j / 10; a2 = 2 * math.pi * (j + 1) / 10
             f = 0.55 + 0.5 * max(0.0, math.sin(a1 + 0.7))
-            poly([(0.25, cy + 0.27 * math.cos(a1), cz + 0.27 * math.sin(a1)),
-                  (1.45, cy + 0.24 * math.cos(a1), cz + 0.24 * math.sin(a1)),
-                  (1.45, cy + 0.24 * math.cos(a2), cz + 0.24 * math.sin(a2)),
-                  (0.25, cy + 0.27 * math.cos(a2), cz + 0.27 * math.sin(a2))],
-                 fill=_shade((214, 116, 52), f * bd) + (255,), outline=None)
-        poly([(1.45, cy + 0.24 * math.cos(2 * math.pi * j / 10),
+            poly([(0.25 + oxb, cy + 0.27 * math.cos(a1), cz + 0.27 * math.sin(a1)),
+                  (1.45 + oxb, cy + 0.24 * math.cos(a1), cz + 0.24 * math.sin(a1)),
+                  (1.45 + oxb, cy + 0.24 * math.cos(a2), cz + 0.24 * math.sin(a2)),
+                  (0.25 + oxb, cy + 0.27 * math.cos(a2), cz + 0.27 * math.sin(a2))],
+                 fill=_shade(eff("COMBUSTION", PART_COL["COMBUSTION"]), f) + (255,), outline=None)
+        poly([(1.45 + oxb, cy + 0.24 * math.cos(2 * math.pi * j / 10),
                cz + 0.24 * math.sin(2 * math.pi * j / 10)) for j in range(11)],
-             fill=_shade((255, 170, 70), bd) + (255,),
-             outline=_shade((90, 40, 10), bd), width=1)
-        # fuel nozzle + copper feed pipe per can
-        line([(-0.15, 1.45 * math.cos(a), 1.45 * math.sin(a)),
-              (0.25, cy, cz)], _shade((222, 140, 78), bd), 5)
-        dot((0.25, cy, cz), 5, _shade((255, 205, 120), bd))
+             fill=eff("COMBUSTION", (255, 170, 70)) + (255,),
+             outline=eff("COMBUSTION", (90, 40, 10)), width=1)
+        # fuel nozzle + feed pipe per can (combustion colour family)
+        line([(-0.15 + oxb, 1.22 * math.cos(a), 1.22 * math.sin(a)),
+              (0.25 + oxb, cy, cz)], eff("COMBUSTION", (255, 140, 60)), 5)
+        dot((0.25 + oxb, cy, cz), 5, eff("COMBUSTION", (255, 220, 150)))
     fl = 0.8 + 0.2 * math.sin(t * 9.0)
     for k, (fx, fr, fc) in enumerate([(1.0, 0.78, (255, 150, 40)),
                                       (1.5, 0.55, (255, 190, 70)),
                                       (1.95, 0.34, (255, 225, 140))]):
-        poly(_ring(fx, fr * fl, 30), fill=fc + (165 - k * 30,), outline=None)
+        poly(_ring(fx + oxb, fr * fl, 30),
+             fill=eff("COMBUSTION", fc) + (165 - k * 30,), outline=None)
 
     # TURBINE: 2 heat-blued discs
-    td = dim_of("TURBINE")
-    bladed_disc(2.35, 1.26, PARTS[3][3], 24, 0.22, td, hub_r=0.40, sweep=0.35)
-    bladed_disc(3.00, 1.16, _mix(PARTS[3][3], (104, 96, 168), 0.6),
-                24, 0.22, td, hub_r=0.40, sweep=0.35)
+    bladed_disc(2.35 + oxt, 1.26, eff("TURBINE", PART_COL["TURBINE"]), 24, 0.22, 1.0,
+                hub_r=0.40, sweep=0.35, oc=eff("TURBINE", (255, 245, 200)))
+    bladed_disc(3.00 + oxt, 1.16, eff("TURBINE", _mix(PART_COL["TURBINE"], (240, 150, 20), 0.6)),
+                24, 0.22, 1.0, hub_r=0.40, sweep=0.35,
+                oc=eff("TURBINE", (255, 245, 200)))
     for i in range(6):  # sensor probes
         a = 0.4 + i * 1.05
-        line([(2.65, 1.80 * math.cos(a), 1.80 * math.sin(a)),
-              (2.65, 1.28 * math.cos(a), 1.28 * math.sin(a))],
-             _shade((175, 222, 255), td), 4)
-        dot((2.65, 1.82 * math.cos(a), 1.82 * math.sin(a)), 5,
-            _shade((220, 240, 255), td))
+        line([(2.65 + oxt, 1.80 * math.cos(a), 1.80 * math.sin(a)),
+              (2.65 + oxt, 1.28 * math.cos(a), 1.28 * math.sin(a))],
+             eff("TURBINE", (255, 225, 130)), 4)
+        dot((2.65 + oxt, 1.82 * math.cos(a), 1.82 * math.sin(a)), 5,
+            eff("TURBINE", (255, 245, 200)))
 
     # EXHAUST: solid tapered cone + heat bands
-    ed = dim_of("EXHAUST")
     for k in range(5):
-        x1 = 3.55 + k * 0.42; x2 = x1 + 0.42
+        x1 = 3.55 + k * 0.42 + oxe; x2 = x1 + 0.42
         r1 = 0.98 - k * 0.13; r2 = 0.98 - (k + 1) * 0.13
-        band = _mix((120, 110, 140), (72, 76, 92), k / 4)
+        band = eff("EXHAUST", _mix(PART_COL["EXHAUST"], (130, 60, 190), k / 4))
         for i in range(36):
             a1 = 2 * math.pi * i / 36; a2 = 2 * math.pi * (i + 1) / 36
             f = 0.45 + 0.6 * max(0.0, math.sin(a1 + 0.7))
@@ -245,79 +266,47 @@ def draw_frame(az, el, dist, target, highlight=None, spin=0.0, t=0.0):
                   (x2, r2 * math.cos(a1), r2 * math.sin(a1)),
                   (x2, r2 * math.cos(a2), r2 * math.sin(a2)),
                   (x1, r1 * math.cos(a2), r1 * math.sin(a2))],
-                 fill=_shade(band, f * ed) + (255,), outline=None)
-        poly(_ring(x1, r1), fill=None, outline=_shade((210, 200, 225), ed), width=2)
-    poly(_ring(5.65, 0.33, 28), fill=_shade((52, 56, 70), ed) + (255,),
-         outline=_shade((220, 225, 240), ed), width=2)
+                 fill=_shade(band, f) + (255,), outline=None)
+        poly(_ring(x1, r1), fill=None,
+             outline=eff("EXHAUST", (240, 190, 255)), width=2)
+    poly(_ring(5.65 + oxe, 0.33, 28), fill=eff("EXHAUST", (70, 30, 90)) + (255,),
+         outline=eff("EXHAUST", (245, 210, 255)), width=2)
 
-    # ---- solid nacelle casing with cutaway window ----
-    # Skip quads on the upper camera-facing side so the interior is
-    # revealed like a textbook cutaway; everything else is SOLID.
-    for (x1, r1), (x2, r2) in zip(PROFILE, PROFILE[1:]):
-        for i in range(48):
-            a1 = 2 * math.pi * i / 48; a2 = 2 * math.pi * (i + 1) / 48
-            am = (a1 + a2) / 2
-            n = np.array([0.0, math.cos(am), math.sin(am)])
-            facing = float(np.dot(n, near))
-            if facing > 0.30 and math.sin(am) > -0.15:
-                continue  # cutaway window
-            f = 0.60 + 0.48 * max(0.0, math.sin(am + 0.65))
-            base = _mix((88, 108, 134), (150, 172, 198), max(0.0, math.sin(am + 0.65)))
-            poly([(x1, r1 * math.cos(a1), r1 * math.sin(a1)),
-                  (x2, r2 * math.cos(a1), r2 * math.sin(a1)),
-                  (x2, r2 * math.cos(a2), r2 * math.sin(a2)),
-                  (x1, r1 * math.cos(a2), r1 * math.sin(a2))],
-                 fill=_shade(base, f * casing_dim) + (255,),
-                 outline=(52, 84, 128, 90), width=1)
-    # intake lip: thick shaded rings at the front
-    for k, (lx, lr, lc) in enumerate([(-5.05, 2.30, (196, 208, 224)),
-                                      (-4.92, 2.38, (168, 184, 206)),
-                                      (-4.78, 2.42, (140, 160, 188))]):
-        poly(_ring(lx, lr, 64), fill=None,
-             outline=_shade(lc, casing_dim), width=10 - k * 2)
-    # panel seams + bolt rings at profile stations (visible size)
-    for sx, sr in PROFILE[1:-1]:
-        poly(_ring(sx, sr + 0.015, 64), fill=None,
-             outline=_shade((205, 226, 248), casing_dim), width=2)
-        for bx, by, bz in _ring(sx, sr + 0.03, 28)[:-1]:
-            if math.sin(math.atan2(bz, by)) < -0.55:
-                continue
-            dot((bx, by, bz), 4.6, _shade((238, 242, 248), casing_dim))
-    # longitudinal panel seams
+    # ---- casing: THIN LIGHT OUTLINE ONLY (v4) ----
+    # No solid grey shell: station rings + faint longitudinal lines
+    # suggest the tube while every coloured part stays fully visible.
+    # Fades further during the exploded beat.
+    case_col = _mix((165, 195, 225), (30, 45, 70), explode * 0.85)
+    if highlight:
+        case_col = _shade(case_col, 0.55)
+    for sx, sr in PROFILE:
+        poly(_ring(sx, sr, 64), fill=None, outline=case_col, width=3)
     for k in range(8):
         a = k * math.pi / 4 + 0.2
-        if math.sin(a) > 0.25:
-            continue
-        line([(x, (r + 0.02) * math.cos(a), (r + 0.02) * math.sin(a))
-              for x, r in PROFILE], _shade((70, 104, 148), casing_dim), 2)
-    # copper pipes + wiring loom along the casing (outside, lower side)
-    for k, (pa, pc, pw) in enumerate([( -0.55, (222, 140, 78), 6),
-                                      (-0.85, (196, 116, 62), 5),
-                                      (-1.15, (70, 150, 220), 4),
-                                      (-1.42, (220, 90, 80), 4)]):
-        pts = [(x, (r + 0.10) * math.cos(pa), (r + 0.10) * math.sin(pa))
-               for x, r in PROFILE[1:-1]]
-        line(pts, _shade(pc, casing_dim), pw)
-        for px, py, pz in pts[::2]:
-            dot((px, py, pz), 5, _shade((240, 200, 150), casing_dim))
-    # pylon strut on top rear
+        line([(x, r * math.cos(a), r * math.sin(a)) for x, r in PROFILE],
+             _shade(case_col, 0.62), 2)
+    # intake lip in fan colour, rear lip in exhaust colour
+    poly(_ring(-5.05 + oxf, 2.30, 64), fill=None,
+         outline=eff("FAN", (170, 225, 255)), width=7)
+    poly(_ring(5.25 + oxe, 1.28, 64), fill=None,
+         outline=eff("EXHAUST", (225, 150, 245)), width=5)
+    # pylon strut: outline only, faint
     poly([(2.9, 0, 1.60), (4.3, 0, 1.42), (4.55, 0, 2.42), (3.55, 0, 2.48)],
-         fill=_shade((128, 148, 176), casing_dim) + (255,),
-         outline=_shade((220, 235, 250), casing_dim), width=2)
+         fill=None, outline=_shade(case_col, 0.8), width=2)
 
     # airflow: bypass streaks outside + core streaks + exhaust blast
-    for k in range(16):
+    for k in range(8):
         a = k * 2.39996
         rr = 2.65 + 0.16 * (k % 3)
         xx = -6.2 + ((t * 4.2 + k * 0.79) % 12.6)
         line([(xx, rr * math.cos(a), rr * math.sin(a)),
               (xx + 0.7, rr * math.cos(a), rr * math.sin(a))],
-             (165, 228, 255), 3)
-    for k in range(10):
+             (90, 140, 180), 3)
+    for k in range(6):
         a = k * 2.39996 + 1.1
         rr = 0.5 + 0.1 * (k % 4)
         xx = -5.6 + ((t * 5.0 + k * 1.13) % 11.4)
-        col = (255, 180, 90) if xx > 1.6 else (190, 235, 255)
+        col = (200, 130, 70) if xx > 1.6 else (110, 160, 200)
         line([(xx, rr * math.cos(a), rr * math.sin(a)),
               (xx + 0.65, rr * math.cos(a), rr * math.sin(a))], col, 4)
 
@@ -332,36 +321,90 @@ def draw_frame(az, el, dist, target, highlight=None, spin=0.0, t=0.0):
         d.ellipse([x - r, y - r, x + r, y + r], fill=col,
                   outline=(30, 44, 70), width=1)
 
-    # dimension line under the engine (blueprint overlay)
-    s1, _ = project([(-5.05, 0, -3.05)]); s2, _ = project([(5.65, 0, -3.05)])
-    if 40 < s1[0, 1] < H - 30 and 40 < s2[0, 1] < H - 30:
-        d.line([(s1[0, 0], s1[0, 1]), (s2[0, 0], s2[0, 1])],
-               fill=(140, 200, 245, 170), width=2)
-        for sx in (s1[0, 0], s2[0, 0]):
-            d.line([(sx, s1[0, 1] - 12), (sx, s1[0, 1] + 12)],
-                   fill=(140, 200, 245, 170), width=2)
+    # ---- flow arrows: AIR IN at the fan, THRUST OUT at the exhaust ----
+    def arrow(x1, x2, z, col, label):
+        spts, _ = project([(x1, 0, z), (x2, 0, z)])
+        p1 = (float(spts[0, 0]), float(spts[0, 1]))
+        p2 = (float(spts[1, 0]), float(spts[1, 1]))
+        dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+        ln = math.hypot(dx, dy)
+        if ln < 48:
+            return
+        ux, uy = dx / ln, dy / ln
+        d.line([p1, p2], fill=col, width=16)
+        head = [p2, (p2[0] - ux * 46 - uy * 26, p2[1] - uy * 46 + ux * 26),
+                (p2[0] - ux * 46 + uy * 26, p2[1] - uy * 46 - ux * 26)]
+        d.polygon(head, fill=col, outline=(255, 255, 255), width=2)
+        f = _font(42)
+        tw = d.textlength(label, font=f)
+        mx, my = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+        bx = min(max(mx - tw / 2 - 18, 16), W - tw - 52)
+        by = min(max(my - 96, 16), H - 84)
+        lum = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]
+        d.rectangle([bx, by, bx + tw + 36, by + 68], fill=col,
+                    outline=(255, 255, 255), width=3)
+        d.text((bx + 18, by + 10), label, font=f,
+               fill=(8, 20, 40) if lum > 130 else (255, 255, 255))
 
-    if highlight:  # glow ring + big label; NO captions anywhere
+    if highlight in (None, "FAN") and explode < 0.6:
+        arrow(-6.70 + oxf, -5.05 + oxf, 2.55, (120, 200, 255), "AIR IN")
+    if highlight in (None, "EXHAUST"):
+        arrow(5.55 + oxe, 6.75 + oxe, -1.55, (220, 110, 240), "THRUST OUT")
+
+    if explode > 0.6:  # exploded beat: name every spread-out part
+        for i, (name, x, r, col) in enumerate(PARTS):
+            anchor, _ = project([(x + OX[name], 0, r + 0.45)])
+            f = _font(32)
+            tw = d.textlength(name, font=f)
+            bx = min(max(anchor[0, 0] - tw / 2 - 14, 12), W - tw - 40)
+            by = max(anchor[0, 1] - 58 - (0, 64, 0, 64, 128)[i], 16)
+            d.rectangle([bx, by, bx + tw + 28, by + 52], fill=col,
+                        outline=(255, 255, 255), width=3)
+            lum = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]
+            d.text((bx + 14, by + 7), name, font=f,
+                   fill=(8, 20, 40) if lum > 130 else (255, 255, 255))
+
+    if highlight:  # thick white outline + BIG label in the part colour
         name, x, r, col = [p for p in PARTS if p[0] == highlight][0]
-        s, _ = project(_ring(x, r + 0.34, 64))
-        pts = [tuple(v) for v in s]
+        hx = x + OX[name]
+        spts, _ = project(_ring(hx, r + 0.30, 64))
+        pts = [tuple(v) for v in spts]
         pulse = 0.75 + 0.25 * math.sin(t * 4.0)
-        d.line(pts, fill=(255, 210, 90, int(190 * pulse)), width=7)
-        d.line(pts, fill=(255, 240, 190, 255), width=2)
-        f = _font(54)
+        d.line(pts, fill=col + (int(150 * pulse),), width=26)
+        d.line(pts, fill=(255, 255, 255), width=13)
+        d.line(pts, fill=col, width=5)
+        for bx, by in pts[::4]:  # bolt dots on the white ring
+            d.ellipse([bx - 5, by - 5, bx + 5, by + 5], fill=(255, 255, 255),
+                      outline=(20, 30, 50), width=1)
+        f = _font(66)
         tw = d.textlength(name, font=f)
-        anchor, _ = project([(x, 0, r + 0.55)])
-        tx = min(max(anchor[0, 0] + 70, 40), W - tw - 90)
-        ty = min(max(anchor[0, 1] - 120, 70), H - 170)
-        d.line([(anchor[0, 0], anchor[0, 1]), (tx, ty + 36)],
-               fill=(255, 210, 90), width=4)
-        d.ellipse([anchor[0, 0] - 7, anchor[0, 1] - 7,
-                   anchor[0, 0] + 7, anchor[0, 1] + 7], fill=(255, 210, 90))
-        d.rectangle([tx, ty, tx + tw + 44, ty + 76], fill=(6, 24, 58, 235),
-                    outline=(255, 210, 90), width=3)
-        d.text((tx + 22, ty + 9), name, font=f, fill=(255, 238, 190))
-    d.rectangle([36, 28, 560, 82], fill=(6, 24, 58, 200))
-    d.text((48, 38), "JET ENGINE - BLUEPRINT 360", font=_font(32),
+        anchor, _ = project([(hx, 0, r + 0.55)])
+        tx = min(max(anchor[0, 0] - tw / 2 - 26, 36), W - tw - 88)
+        ty = anchor[0, 1] - 138
+        if ty < 48:
+            tx, ty = 36, H - 150
+        elif ty < 280:  # keep clear of the legend, top-right
+            tx = min(tx, W - 340 - tw - 52)
+        d.rectangle([tx, ty, tx + tw + 52, ty + 94], fill=col,
+                    outline=(255, 255, 255), width=5)
+        lum = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]
+        d.text((tx + 26, ty + 12), name, font=f,
+               fill=(8, 20, 40) if lum > 130 else (255, 255, 255))
+
+    # ---- always-on colour legend, top-right corner ----
+    lx, ly = W - 316, 28
+    d.rectangle([lx, ly, lx + 288, ly + 5 * 44 + 18], fill=(5, 14, 32, 215),
+                outline=(120, 160, 205), width=2)
+    for i, (name, _x, _r, col) in enumerate(PARTS):
+        ry = ly + 12 + i * 44
+        d.rectangle([lx + 14, ry, lx + 46, ry + 32], fill=col,
+                    outline=(255, 255, 255) if highlight == name else (70, 95, 130),
+                    width=4 if highlight == name else 1)
+        d.text((lx + 60, ry + 1), name, font=_font(28),
+               fill=(255, 255, 255) if (not highlight or highlight == name)
+               else (130, 145, 165))
+    d.rectangle([W - 560, H - 82, W - 36, H - 28], fill=(6, 24, 58, 200))
+    d.text((W - 512, H - 72), "JET ENGINE - BLUEPRINT 360", font=_font(32),
            fill=(222, 242, 255))
     return img
 
@@ -389,8 +432,14 @@ def frame_at(t, beat_starts, beat_durs):
     el = prev[1] + (cur[1] - prev[1]) * u
     dist = prev[2] + (cur[2] - prev[2]) * u
     tgt = tuple(prev[3][k] + (cur[3][k] - prev[3][k]) * u for k in range(3))
+    if i == EXPLODE_BEAT:
+        explode = _smooth(local / MOVE_S) if i > 0 else 1.0
+    elif i == EXPLODE_BEAT + 1:
+        explode = 1.0 - _smooth(local / MOVE_S)
+    else:
+        explode = 0.0
     return draw_frame(az, el, dist, tgt, highlight=BEATS[i][1],
-                      spin=t * 3.2, t=t)
+                      spin=t * 3.2, t=t, explode=explode)
 
 
 def _probe_duration(path):
@@ -461,7 +510,7 @@ def render(workdir, smoke=False):
         beat_starts.append(acc); acc += bd
     total = acc
 
-    sheet = Image.new("RGB", (1920, 540), BG)
+    sheet = Image.new("RGB", (1920, 270 * ((len(BEATS) + 3) // 4)), BG)
     for i in range(len(BEATS)):
         fr = frame_at(beat_starts[i] + min(MOVE_S + 1.2, beat_durs[i] - 0.2),
                       beat_starts, beat_durs)
