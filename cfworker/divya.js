@@ -2127,6 +2127,11 @@ function isCreateOrder(text) {
   // "engine teardown chupinchu") — before, these fell to brain.
   if (/\b(teardown|exploded view|size comparison|size compare|parts tour)\b.{0,60}\b(cheyu|cheyyi|chey|create|make|chupinchu|show)\b/i.test(t)) return true;
   if (/\b(cheyu|cheyyi|chey|create|make|chupinchu|show)\b.{0,60}\b(teardown|exploded view|size comparison|size compare|parts tour)\b/i.test(t)) return true;
+  // jan2 blueprint360: a blueprint explain order is a create order
+  // even when "video" lands >60 chars after the verb — before, the
+  // 16:9/captions words made isJobCorrection swallow Ajju's exact
+  // order as a standing note and no job ever started.
+  if (blueprint360On(t) && /(cheyu|cheyyi|chey|create|make|chupinchu|explain|start)/i.test(t)) return true;
   return false;
 }
 // dec23 loop1134: status question about own job — shared by appTalk
