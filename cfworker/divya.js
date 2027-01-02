@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-01-speckit-24-quotafix" // pixel jan1: image order wholetask guard + i2v-video Wan image wire + Kaggle-in-Julie pending // speckit-19 keys mini-task duplicate race root: scan-then-put dedupe concurrent creates (runner progress + status poll) rendu miss ayyi paused-captcha:nvidia rendu queue (jan1 0834 live); keysProvider task deterministic id ptkeys-<prov> — race unna okka KV record maatrame // speckit-18 own-CF #3 misroute root: normalized cloudflareai unna kuda setupProviderInText id-loop cloudflare (server) mundhu match -> pendingExplicit orphan, job start avvaledu (jan1 0534 live); cloudflareai explicit check id-loop mundu (jan1); // phonetask scan parity: dedupe/control/cleanup/own-server paths kuda phoneTaskScan 200 (speckit-11 claim/status maatrame, migilina limit20/50 window lo live task miss -> duplicates/stale paused) (jan1) // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-02-speckit-26-claimmerge" // speckit-25 legakv coalesce + legB server-order/waitingReason/large-msg + claim-1 mini-task lease merge (jan2 deploy) // // leg-a: facade write-coalescing (onboard/link/consent/keysqueue/acct) + identical-put skip + sweep dbg visibility; puts signup 36->28 profiled // speckit-24 quotafix // pixel jan1: image order wholetask guard + i2v-video Wan image wire + Kaggle-in-Julie pending // speckit-19 keys mini-task duplicate race root: scan-then-put dedupe concurrent creates (runner progress + status poll) rendu miss ayyi paused-captcha:nvidia rendu queue (jan1 0834 live); keysProvider task deterministic id ptkeys-<prov> — race unna okka KV record maatrame // speckit-18 own-CF #3 misroute root: normalized cloudflareai unna kuda setupProviderInText id-loop cloudflare (server) mundhu match -> pendingExplicit orphan, job start avvaledu (jan1 0534 live); cloudflareai explicit check id-loop mundu (jan1); // phonetask scan parity: dedupe/control/cleanup/own-server paths kuda phoneTaskScan 200 (speckit-11 claim/status maatrame, migilina limit20/50 window lo live task miss -> duplicates/stale paused) (jan1) // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -5636,6 +5636,7 @@ async function appApi(req, env, url, ctx) {
   // chat ("open Insta and search ... and show me") becomes a phone task
   // driven by the bubble driver loop — not a one-shot "open" action.
   if (p === "phone-task" && req.method === "POST") { if (bankingMiniOrder((body && body.goal) || "")) return appJson(req, { ok: false, blocked: true, error: "banking_blocked", reply: bankingBlockedReply(lang).reply }, 403); const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
+  if (p === "mini-task/claim" && req.method === "GET") { const claimer = String(url.searchParams.get("claimer") || "native-mini-poller").replace(/[^a-z0-9-]/gi, "").slice(0, 64) || "native-mini-poller"; return appJson(req, await miniTaskClaim(env, u.n, claimer)); } // jan1 claim fix: native poller lease claim, auth scope lone (stranger ki tasks kanapadavu)
   if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; if (url.searchParams.get("executor") === "mini") await miniExecutorStamp(env, u.n); /* dec24 mainbugs2 heartbeat stamp, throttled 1h */ let tasks = (await phoneTaskScan(env, u.n, 200)).filter(t => anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare")); /* jan1 speckit-11: limit50 window bayata queued task claim starve root */ tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const fifo = [...tasks].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); const claimable = t => !["done", "failed", "paused", "stopped"].includes(t.state); /* dec31 nod-052 claim window: paused/stopped task claim aithe app adhe malli malli claim chesi venaka queued task starve avuthundhi; resume queued chesthundhi */ let active = fifo.find(t => t.kind === "chat" && /^paused-/.test(t.label || "") && claimable(t)) || fifo.find(t => t.kind === "chat" && claimable(t)) /* dec28 mini: captcha-paused user order onboarding queue kanna mundhu resume */ || fifo.find(t => claimable(t)) /* dec28 mini root: newest-first claim valla paatha keys/captcha task starve ayyedhi, FIFO */ || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); if (!active) { const st0 = await ownServerTaskGet(env, u.n).catch(() => null); if (st0 && st0.state !== "done" && st0.state !== "failed") active = st0; } // dec21 serverfix: plain poll hid cf-own-server tasks; list-quota-dead reads fall back to the direct pointer
   const base = active && (active.kind === "cf-prepare" || active.kind === "cf-own-server") ? "setup/servers/phone-task" : "phone-task"; return appJson(req, { ok: true, task: base === "phone-task" ? chatPhoneTaskPublic(active) : sixPhoneTaskPublic(active), base }); } // 2026-12-19 quota audit: mget batch (was list + up to 20 single DO gets per poll, x2 endpoints every 15s idle) + ?any=1 combined poll so the app makes ONE call with a base hint
   if (p === "phone-task/step" && req.method === "POST") { await miniExecutorStamp(env, u.n); const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
@@ -5878,14 +5879,20 @@ async function appApi(req, env, url, ctx) {
   if (p.startsWith("deploy/")) return appDeploy(req, env, u, p, body, lang);
   if (p === "history") return appJson(req, { ok: true, messages: (await history(env, u.n)).map(m => ({ role: m.role, content: typeof m.content === "string" ? m.content : "" })) });
   if (p === "chat" && req.method === "POST") {
-    const text = String(body.text || "").trim().slice(0, 4000);
+    // jan1 leg-b large-message root: silent slice(0,4000) tail order/
+    // question ni drop chesindhi (error laaga anipinchindhi, history lo
+    // kuda ledhu). Budget same 4000, kaani head+tail rendu preserve +
+    // cut marker + truncated flag — tail intent eppudu pokudadhu.
+    const rawText = String(body.text || "").trim();
+    const truncatedMsg = rawText.length > 4000;
+    const text = truncatedMsg ? rawText.slice(0, 2500) + "\n[...pedda message madhyalo cut chesa — modati mariyu chivari bhaagam teeskunna...]\n" + rawText.slice(-1400) : rawText;
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
     // dec20: a video-create order pays the video cost inside appTalk;
     // charging the 5,000 chat fee first made an exactly-10-lakh free
     // balance 9,95,000 and blocked the 10-min long it should cover.
     const tk = (isCreateOrder(text) || isStatusQuestion(text)) ? { ok: true } : await tokSpend(env, u.n, TOK.COST.chat); // dec23 loop1134: own-job status free (Love order tarvatha 0 tokens tho kuda status adagali) if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
     try { u.origin = new URL(req.url).origin; } catch {}
-    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, imageB64: (typeof body.image_b64 === "string" ? body.image_b64 : (Array.isArray(body.attachments) && body.attachments[0] && typeof body.attachments[0].b64 === "string" ? body.attachments[0].b64 : null)) })) });
+    return appJson(req, { ok: true, ...(truncatedMsg ? { truncated: true, originalLength: rawText.length } : {}), ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, imageB64: (typeof body.image_b64 === "string" ? body.image_b64 : (Array.isArray(body.attachments) && body.attachments[0] && typeof body.attachments[0].b64 === "string" ? body.attachments[0].b64 : null)) })) });
   }
   if (p === "voice" && req.method === "POST") {
     const fd = await req.formData().catch(() => null); const f = fd && fd.get("audio");
@@ -7081,6 +7088,42 @@ async function openKeyAny(env, n, prov, email) {
     if (k) return { key: k, from: c.id, rec: c.rec };
   }
   return { key: "", from: "", rec: null };
+}
+// jan1 leg-b slow-chain root: seed loops openKeyAny over ~255 KEYLIST
+// providers sequentially (each re-resolves identity + ukey get) = 500+
+// sequential KV gets in defaults/server leg, competing with order reply
+// (25s race) + quota burn. List-first: only sealed keys that exist,
+// identity resolved once, opens parallel (bounded). Same seed result.
+async function presentKeyProviders(env, n, email) {
+  const present = new Map(); // prov -> [ids in candidate order]
+  try {
+    const ids = await keyCandidateIds(env, n, email).catch(() => [String(n)]);
+    for (const id of ids) {
+      const l = await env.KV.list({ prefix: `ukey:${id}:`, limit: 500 }).catch(() => ({ keys: [] }));
+      for (const k of (l.keys || [])) {
+        const prov = k.name.slice(`ukey:${id}:`.length);
+        if (!prov || prov.includes(":")) continue; // slots/subkeys kaadhu
+        if (!present.has(prov)) present.set(prov, []);
+        present.get(prov).push(id);
+      }
+    }
+  } catch {}
+  return present;
+}
+async function seedKeysFor(env, n, email) {
+  const out = {};
+  try {
+    const wanted = new Set([...KEYLIST_PROVIDERS.map(([p]) => p), "custom"]);
+    const presentAll = await presentKeyProviders(env, n, email);
+    const present = new Map([...presentAll].filter(([p]) => wanted.has(p)));
+    const provs = [...present.keys()];
+    for (let i = 0; i < provs.length; i += 16) {
+      await Promise.all(provs.slice(i, i + 16).map(async prov => {
+        for (const id of present.get(prov)) { const k = await openKey(env, id, prov).catch(() => ""); if (k) { out[prov] = k; break; } }
+      }));
+    }
+  } catch {}
+  return out;
 }
 async function keyPresentAny(env, n, prov, email) { return (await keyRecordsAny(env, n, prov, email)).length > 0; }
 async function keyOkAny(env, n, prov, email) { return (await keyRecordsAny(env, n, prov, email)).some(c => c.rec.ok === true); }
@@ -23945,6 +23988,10 @@ function setupStateFor(chain, cur, fin, keys) {
 // queued aithe waiting-for-mini-executor, lekapothe empty.
 function setupWaitingReason(cur, livePT) {
   if (cur && cur.state === "paused") return "paused-" + (cur.pauseReason || "email");
+  // jan1 leg-b: runner job queued/starting progress invisible (null/""
+  // leda queued mini label runner ni mask chesindhi). Runner first.
+  if (cur && cur.state === "queued") return "waiting-for-setup-runner";
+  if (cur && cur.state === "running" && !cur.step && !cur.note) return "runner-starting";
   if (Array.isArray(livePT) && livePT.some(t => t && t.state === "queued" && !(t.steps || []).length)) return "waiting-for-mini-executor";
   return "";
 }
@@ -24093,7 +24140,7 @@ async function setupFinalize(env, n, done) {
   // key sealed under a linked uid still counts, or a successful deploy
   // would report "failed" for having no keys.
   const finEmail = ((parseRec(await env.KV.get(`setupchain:${n}`))) || {}).email || "";
-  for (const id of Object.keys(SETUP_PROVIDERS)) if (await keyPresentAny(env, n, id, finEmail)) keys[id] = true;
+  { const presentFin = await presentKeyProviders(env, n, finEmail); for (const id of Object.keys(SETUP_PROVIDERS)) if (presentFin.has(id)) keys[id] = true; } // jan1 leg-b: was ~250 sequential keyPresentAny (500+ gets) inside order race
   // v39 Phase 2: an autonomous run logs what it did, so the user can see
   // it (Setup screen auto-log). The chain is still in KV here —
   // setupStartNext deletes it only after finalize returns.
@@ -26175,11 +26222,12 @@ async function mcPendingRec(env, n) {
   // pointers anni + legacy scan chesi, explicit order mundhu, tarvatha
   // kotthadhi — status re-drive orphan ni self-heal chesthundhi.
   const ids = new Set();
-  try { const l = await env.KV.list({ prefix: `chatpending:${n}:multicloud:`, limit: 50 }); for (const k of (l.keys || [])) { const v = await env.KV.get(k.name).catch(() => null); if (v) ids.add(v); } } catch {}
+  try { const l = await env.KV.list({ prefix: `chatpending:${n}:multicloud:`, limit: 50 }); const vals = await Promise.all((l.keys || []).map(k => env.KV.get(k.name).catch(() => null))); for (const v of vals) if (v) ids.add(v); } catch {}
   const legacy = await env.KV.get(`chatpending:${n}:multicloud`).catch(() => null); if (legacy) ids.add(legacy);
   const cands = [];
-  for (const id of ids) {
-    const rec = parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null));
+  const recs = await Promise.all([...ids].map(id => env.KV.get(`chatjob:${id}`).catch(() => null)));
+  for (const rawRec of recs) {
+    const rec = parseRec(rawRec);
     if (!rec || !rec.provider) continue;
     if (rec.mcStartPending) { cands.push(rec); continue; }
     // dec31 speckit-4 legacy wipe record kuda pending eh.
@@ -26193,7 +26241,7 @@ async function mcPendingUpdate(env, rec, patch) {
 }
 function mcPendingCurrent(rec, lang) {
   const name = (SETUP_PROVIDERS[rec.provider] || {}).name || rec.provider;
-  return { provider: rec.provider, state: "queued", step: "starting", executor: "setup-runner", waitingReason: "", job: rec.setupJob || null, note: lang === "en" ? `${name} job record is saved — the start is being driven, progress will show here. No need to order again.` : `${name} job record save ayyindhi — start drive chesthunna, progress ikkade kanipisthundhi. Malli order ivvakkarledhu.` };
+  return { provider: rec.provider, state: "queued", step: "starting", executor: "setup-runner", waitingReason: "waiting-for-setup-runner-start", job: rec.setupJob || null, note: lang === "en" ? `${name} job record is saved — the start is being driven, progress will show here. No need to order again.` : `${name} job record save ayyindhi — start drive chesthunna, progress ikkade kanipisthundhi. Malli order ivvakkarledhu.` };
 }
 async function multicloudSetup(env, u, wantProvider, refused, lang, opts = {}) { // jan1 pa-orphan: opts.explicit = user order (defaults rotation kaadhu)
   const en = lang === "en";
@@ -27197,6 +27245,52 @@ function phoneTaskClaim(t) { // dec31 nod-052: claim window visible — 45s driv
   const at = t.driverAt || 0, fresh = !!t.driver && Date.now() - at < 45000;
   return { claimState: ["done", "failed", "paused", "stopped"].includes(t.state) ? t.state : fresh ? "claimed" : at ? "stale-driver" : "queued-unclaimed", driverAt: at, claimWindowMs: 45000 };
 }
+// jan1 claim fix: native MiniTaskPoller (BubbleService foreground,
+// app closed aina) server task claim chese endpoint. Root: app
+// WebView poll maatrame undedhi, app close aithe task queue lone
+// undipoyedhi. Pure pick (rig-testable): FIFO, paused/done/failed/
+// stopped skip (paused task venaka vaatini block cheyyakudadhu),
+// duplicate id okkasari, fresh driver (WebView driving) unte
+// claim ledhu, vere claimer lease fresh unte claim ledhu, lease
+// expire aithe reclaim (background death orphan kaakudadhu).
+// Paused-label chat task mundhu (phone-task GET parity, dec28).
+function miniTaskClaimPick(tasks, now, claimer) {
+  const fifo = [...(tasks || [])]
+    .filter(t => t && t.id && t.kind !== "video-learn")
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const ordered = [
+    ...fifo.filter(t => t.kind === "chat" && /^paused-/.test(t.label || "")),
+    ...fifo.filter(t => !(t.kind === "chat" && /^paused-/.test(t.label || ""))),
+  ];
+  const seen = new Set();
+  for (const t of ordered) {
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    if (["done", "failed", "paused", "stopped"].includes(t.state)) continue;
+    if (t.driver && now - (t.driverAt || 0) < 45000) return null;
+    if (t.miniClaimBy && t.miniClaimBy !== claimer && (t.miniClaimUntil || 0) > now) return null;
+    return t;
+  }
+  return null;
+}
+async function miniTaskClaim(env, n, claimer) {
+  await miniExecutorStamp(env, n); // throttled 1h put
+  const tasks = await phoneTaskScan(env, n, 200);
+  const now = Date.now();
+  const t = miniTaskClaimPick(tasks, now, claimer);
+  if (!t) return { ok: true, tasks: [] };
+  // Lease 120s (TaskClaimLogic.DEFAULT_LEASE_MS parity). Same
+  // claimer re-poll = idempotent, fresh lease unte put ledhu
+  // (quota gentle). Claim = wake signal maatrame; execution
+  // WebView driver + Gate/vd_* mini ops dwara ne, main touch ledhu.
+  if (t.miniClaimBy !== claimer || (t.miniClaimUntil || 0) <= now) {
+    t.miniClaimBy = claimer;
+    t.miniClaimAt = now;
+    t.miniClaimUntil = now + 120000;
+    await sixPhoneTaskPut(env, n, t);
+  }
+  return { ok: true, tasks: [{ id: t.id, goal: t.goal || t.label || t.kind || "", kind: t.kind || "", state: t.state, leaseUntil: t.miniClaimUntil }] };
+}
 function chatPhoneTaskPublic(t) {
   if (!t) return null;
   return { ...phoneTaskClaim(t), id: t.id, kind: t.kind, label: t.label || (t.keysProvider ? "keys:" + t.keysProvider : (t.kind || "")), goal: t.goal || "", keysProvider: t.keysProvider || null,surface: t.surface || "mini", mainScreen: t.mainScreen || "never-touch", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
@@ -27605,8 +27699,7 @@ async function serversProvision(env, u, body, lang) {
   // Audit-C (carry gaps): seed EVERY provider key the user sealed, not
   // just 4 — a backup missing the user's cerebras/cloudflare/supabase
   // keys silently downgrades or re-asks setup after a shift.
-  for (const [prov] of KEYLIST_PROVIDERS) { const f = await openKeyAny(env, u.n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
-  { const f = await openKeyAny(env, u.n, "custom", email).catch(() => ({ key: "" })); if (f.key) seed.keys.custom = f.key; }
+  seed.keys = await seedKeysFor(env, u.n, email); // jan1 leg-b: list-first parallel seed (was 255 sequential openKeyAny)
   seed.servers = (await env.KV.get(`servers:${u.n}`).catch(() => null)) || "";
   seed.consent = (await env.KV.get(`setupconsent:${u.n}`).catch(() => null)) || "";
   seed.plan = (await env.KV.get(`plan:${u.n}`).catch(() => null)) || "";
@@ -27825,7 +27918,7 @@ async function appSetupUserInner(req, env, u, p, body, lang) {
       const pooledCurrent = pooledSrv.length && (!liveTask || queuedOnlyTask) ? pooledSrv[0] : null;
       const nextQueued = pooledCurrent && queuedOnlyTask ? { provider: queuedOnlyTask.label || queuedOnlyTask.kind || "task", kind: queuedOnlyTask.kind || "", state: "queued", executor: "mini", waitingReason: "waiting-for-mini-executor", note: "Next server pani queue lo undhi — mini executor connect avvaledu, inka start avvaledu." } : null;
       const currentSynth = pooledCurrent ? { provider: pooledCurrent.provider || "server", state: "done", step: "pooled", executor: "setup-runner", waitingReason: "", servers: pooledSrv.length, note: `${pooledCurrent.name || pooledCurrent.provider || "Server"} live, pool lo add ayyindhi (servers ${pooledSrv.length}).` + (nextQueued ? ` Next pani ${nextQueued.provider} queue lo undhi.` : "") } : mcPend ? mcPendingCurrent(mcPend, lang) : liveTask ? { provider: liveTask.label || liveTask.kind || "task", state: liveTask.state || "queued", step: liveTask.step || "", executor: runnerJob ? "setup-runner" : "mini", waitingReason: miniWaitingReason(liveTask), note: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "Mini executor connect avvaledu — task queue lo undhi, inka start avvaledu." : miniWaitingReason(liveTask) === "paused-captcha" ? setupPauseLine("captcha", lang) : (liveTask.step || "") } : videoLive ? { provider: "video", state: "editing", step: "", executor: "video-runner", waitingReason: "", job: videoLive.job, note: videoLive.title || "Video tayaru avuthondi." } : null;
-      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask || phoneTask || videoLive || mcPend), video, current: currentSynth, nextQueued, mcPending: mcPend ? { provider: mcPend.provider, state: "queued", executor: "setup-runner", driveCount: mcPend.mcDriveCount || 0, error: mcPend.mcStartError || "" } : null, pooledServers: pooledSrv.map(x => ({ provider: x.provider || "", name: x.name || "", at: x.at || 0 })), executor: pooledCurrent || mcPend ? "setup-runner" : runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : phoneTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: pooledCurrent || mcPend || runnerJob ? "" : miniWaitingReason(liveTask) || (livePhoneTasks.some(t => t.state === "queued" && !(t.steps || []).length) ? "waiting-for-mini-executor" : ""), serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, phoneTask: phoneTask ? sixPhoneTaskPublic(phoneTask) : null, phoneTasks: livePhoneTasks.map(t => sixPhoneTaskPublic(t)), consent: !!consent, keysQueue, finished: stripChainSecrets(fin), explicitOutcome: explicitOutcome0 || null, phoneHandoff: phoneHandoffRec0 || null, lastFailure: (explicitOutcome0 ? lastFailureFor(explicitOutcome0.failed, explicitOutcome0.failReason) : null) || (fin ? lastFailureFor(fin.failed, fin.failReason) : null), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN })), servers: pooledSrv.length };
+      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask || phoneTask || videoLive || mcPend), video, current: currentSynth, nextQueued, mcPending: mcPend ? { provider: mcPend.provider, state: "queued", executor: "setup-runner", driveCount: mcPend.mcDriveCount || 0, error: mcPend.mcStartError || "" } : null, pooledServers: pooledSrv.map(x => ({ provider: x.provider || "", name: x.name || "", at: x.at || 0 })), executor: pooledCurrent || mcPend ? "setup-runner" : runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : phoneTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: mcPend ? "waiting-for-setup-runner-start" : pooledCurrent ? "" : runnerJob ? "waiting-for-setup-runner" : miniWaitingReason(liveTask) || (livePhoneTasks.some(t => t.state === "queued" && !(t.steps || []).length) ? "waiting-for-mini-executor" : ""), serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, phoneTask: phoneTask ? sixPhoneTaskPublic(phoneTask) : null, phoneTasks: livePhoneTasks.map(t => sixPhoneTaskPublic(t)), consent: !!consent, keysQueue, finished: stripChainSecrets(fin), explicitOutcome: explicitOutcome0 || null, phoneHandoff: phoneHandoffRec0 || null, lastFailure: (explicitOutcome0 ? lastFailureFor(explicitOutcome0.failed, explicitOutcome0.failReason) : null) || (fin ? lastFailureFor(fin.failed, fin.failReason) : null), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN })), servers: pooledSrv.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`).catch(() => null)) : null;
     // dec25 loop0219: current job done ayyi pending provider unte
@@ -30392,6 +30485,45 @@ function wrapEnv(env) {
   const posGet = key => { if (!posOk(key)) return undefined; const e = pos.get(key); if (e && e.until > Date.now()) return e.v; if (e) pos.delete(key); return undefined; };
   const posSet = (key, v) => { if (!posOk(key) || v == null) return; if (pos.size > 2000) pos.clear(); pos.set(key, { v: String(v), until: Date.now() + 60000 }); };
   const noteQuotaErr = e => { ssNoteError(e); if (/exceeded allowed volume|free tier|quota/i.test(String((e && e.message) || e))) { try { globalThis.__julieQuotaDeadUntil = Date.now() + 600000; globalThis.__julieHealthOkAt = 0; } catch {} return true; } return false; };
+  // jan1 leg-a KV-burn fix (profiled: signup 36 put, 16 within-request
+  // repeats; onboard/link/setupconsent/keysqueue/acct/wholetaskconsent
+  // repeats = 8/signup). These families are app/status-visible only --
+  // no runner/mini/callback reads them mid-request -- and only the
+  // FINAL value in a burst matters. Coalesce: memo updates now, one
+  // store write per key per 250ms window (timer + waitUntil flush).
+  // Runner-visible families (setupchain/setupjob/chatjob/chatpending/
+  // phonetask/orpkce/oauth/sess/tok/ukey/upass) are NEVER coalesced:
+  // their put throw/visibility contract is load-bearing.
+  const COALESCE_FAMS = ["onboard:", "link:", "setupconsent:", "keysqueue:", "acct:", "wholetaskconsent:"];
+  const coalesceOk = key => COALESCE_FAMS.some(f => String(key).startsWith(f));
+  const pending = globalThis.__julieCoalescePending || (globalThis.__julieCoalescePending = new Map());
+  let flushTimer = null, flushPromise = null;
+  const flushPending = () => {
+    if (flushPromise) return flushPromise;
+    if (!pending.size) return Promise.resolve();
+    const batch = [...pending.entries()]; pending.clear();
+    flushPromise = (async () => {
+      for (const [k, ent] of batch) {
+        try { await ent.write(); }
+        catch (e) { // retain for next-request flush; never silently drop
+          if (!pending.has(k)) pending.set(k, ent);
+          try { globalThis.__julieCoalesceErr = { at: Date.now(), key: String(k).split(":")[0], err: String((e && e.message) || e).slice(0, 120) }; } catch {}
+        }
+      }
+    })().finally(() => { flushPromise = null; });
+    return flushPromise;
+  };
+  let flushDeferred = null;
+  const scheduleFlush = () => {
+    if (!flushDeferred) {
+      flushDeferred = new Promise(res => {
+        flushTimer = setTimeout(() => { flushTimer = null; flushDeferred = null; flushPending().catch(() => {}).finally(res); }, 250);
+        try { if (flushTimer && flushTimer.unref) flushTimer.unref(); } catch {}
+      });
+    }
+    try { const cx = globalThis.__julieCtx; if (cx && cx.waitUntil) cx.waitUntil(flushDeferred); } catch {}
+  };
+  if (pending.size) scheduleFlush(); // prior request leftovers (same isolate)
   const facade = {
     async get(key, opts, _hint) {
       if (!toState(key)) return real.get(key, opts);
@@ -30456,9 +30588,21 @@ function wrapEnv(env) {
     async put(key, value, opts) {
       if (!toState(key)) return real.put(key, value, opts);
       neg.delete(key); pos.delete(key); listMemo.clear();
-      // Write-only-on-change: same value already read/written in this
-      // request and no TTL to slide => the DO row write is pure burn.
-      if (!(opts && (opts.expirationTtl || opts.expiration)) && memo.has(key) && memo.get(key) === (typeof value === "string" ? value : new TextDecoder().decode(value))) return;
+      const valStr = typeof value === "string" ? value : new TextDecoder().decode(value);
+      // Write-only-on-change (leg-a: extended to TTL puts -- identical
+      // value re-put only slides expiry; profiled setupchain identical
+      // re-puts). TTL-slide-is-the-point families excluded.
+      const TTL_SLIDE_FAMS = ["sess:", "otp:", "otpcool:", "oauth:", "orpkce:", "busy:", "seen:", "pcool:"];
+      if (memo.has(key) && memo.get(key) === valStr && !TTL_SLIDE_FAMS.some(f => String(key).startsWith(f))) return;
+      if (coalesceOk(key)) {
+        memo.set(key, valStr); posSet(key, valStr);
+        pending.set(key, { write: () => facade.putNow(key, valStr, opts) });
+        scheduleFlush();
+        return;
+      }
+      return facade.putNow(key, value, opts);
+    },
+    async putNow(key, value, opts) {
       if (quotaDead()) { if (kvDead()) throw new Error("store quota dead (DO+KV) — write not landed: " + key); await real.put(key, typeof value === "string" ? value : new TextDecoder().decode(value), opts && (opts.expirationTtl || opts.expiration) ? opts : undefined); kvKnown.add(key); memo.set(key, typeof value === "string" ? value : new TextDecoder().decode(value)); posSet(key, memo.get(key)); return; }
       const exp = opts && opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : (opts && opts.expiration ? opts.expiration * 1000 : 0);
       const body = { op: "put", key, value: typeof value === "string" ? value : new TextDecoder().decode(value), exp };
@@ -30498,6 +30642,7 @@ function wrapEnv(env) {
     },
     async delete(key) {
       if (!toState(key)) return real.delete(key);
+      if (pending.has(key)) { pending.delete(key); } // leg-a: coalesced write must not resurrect a deleted record
       memo.delete(key); neg.delete(key); pos.delete(key); listMemo.clear(); // v95: a delete evicts the memo
       // Audit-C (false pass): both deletes used to be swallowed, so
       // logout / device-revoke / grant-revoke reported success while
@@ -30654,7 +30799,7 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   const base = `https://${serverName}.${sub}.workers.dev`;
   // Seed: account/session/keys/pool so shift ayina login/chat continue.
   const seed = { user: n, acct: { email, name: "", phone: "" }, sessTok: "", sessVal: "", keys: {}, umodel: (await env.KV.get(`umodel:${n}`).catch(() => null)) || "", umem: (await env.KV.get(`umem:${n}`).catch(() => null)) || "", h: "", hmem: (await env.KV.get(`hmem:${n}`).catch(() => null)) || "", instr: (await env.KV.get(`instr:${n}`).catch(() => null)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF) };
-  for (const [prov] of KEYLIST_PROVIDERS) { const f = await openKeyAny(env, n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
+  seed.keys = await seedKeysFor(env, n, email); // jan1 leg-b: list-first parallel seed
   const pool = [...(curServers || [])];
   if (!pool.some(sv => String(sv.base || "").includes("://" + serverName + "."))) pool.push({ base: base + "/api", name: serverName, accountId });
   seed.servers = JSON.stringify({ servers: pool });
@@ -30767,6 +30912,13 @@ async function ownServerRetrySweep(env) {
     // resolves u_<uid> even when the phone was never verified-indexed.
     for (const e of String(env.OWNER_EMAILS || "").split(",").map(x => x.trim()).filter(Boolean)) { try { const a = await acctFind(env, e); if (a && a.uid) { const k = "setupconsent:u_" + a.uid; if (!keys.includes(k)) keys.push(k); } } catch {} }
     trace("list-empty-owner-probe", keys.length + " candidates");
+    // leg-a silent gate: 0 candidates = sweep no-op with only in-memory
+    // trace (lost per isolate) -- backups can stay old-code forever with
+    // no persisted why. Persist throttled (1h/isolate, dbg pattern).
+    if (!keys.length && Date.now() - (globalThis.__julieNoCandDbgAt || 0) > 3600000) {
+      globalThis.__julieNoCandDbgAt = Date.now();
+      try { await env.KV.put("dbg:ownretry-nocandidates", JSON.stringify({ why: "no-consent-candidates owners=" + String(env.OWNERS || "").split(",").filter(Boolean).length + " ownerEmails=" + String(env.OWNER_EMAILS || "").split(",").filter(Boolean).length + " own=" + JULIE_BUILD, at: Date.now() }), { expirationTtl: 86400 * 2 }); } catch {}
+    }
   }
   for (const k of keys) {
     let n = k.slice("setupconsent:".length);
@@ -30941,7 +31093,7 @@ async function ownServerRetrySweep(env) {
                 await dbg(sweepDbg);
               }
             } else if (!latestKnown) { trace("autobackup-none", "latest unknown, sibling kuda kottha build cheppaledhu — next tick retry"); await dbg(sweepDbg); }
-            else trace("autobackup-none", "healthyLatest" + healthyLatest + " oldCode0");
+            else { trace("autobackup-none", "healthyLatest" + healthyLatest + " oldCode0"); await dbg("autobackup-none-healthyLatest" + healthyLatest + "-latest" + latestBuild + "-pool" + poolVers.map(pv => pv.name + "@" + pv.ver).join(",")); } // leg-a: silent gate -- no-action sweep left no persisted trace (dbg throttles same-why 6h)
           }
         } catch (e) { trace("healthy-branch-throw", String((e && e.message) || e).slice(0, 120)); sweepDbg = sweepDbg || "healthy-branch-throw"; }
         if (!sweepDbg) await dbg("healthy-exists:" + cur.servers.map(sv => String(sv.base || "")).join(",")); continue;
@@ -30952,7 +31104,7 @@ async function ownServerRetrySweep(env) {
       if (chain && chain.current) { const cj = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (cj && ["queued", "running", "paused"].includes(cj.state)) { await dbg("chain-live-" + cj.state); continue; } }
       await env.KV.put(`ownretry:${n}`, JSON.stringify({ attempts: (marker.attempts || 0) + 1, at: Date.now() }), { expirationTtl: 86400 * 7 });
       const pr = await serversProvision(env, { n, acct: { email, name: "", phone: "" } }, { onboard: true, serverName: "julie-own-test" }, "te").catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) })); await dbg(pr && pr.ok ? ("dispatched-" + (pr.job || "")) : ("provision-fail-" + String((pr && (pr.blocker || pr.error)) || "unknown").slice(0, 100)));
-    } catch {}
+    } catch (e) { trace("candidate-throw", String(n).slice(0, 24) + " " + String((e && e.message) || e).slice(0, 120)); } // leg-a: per-candidate throw was silent -- sweep blind with no trace
   }
 }
 // Audit-C 2026-12-19 (stuck tasks): phone tasks, chatpending records
@@ -31035,6 +31187,7 @@ export default {
   // Cron ping of the call server (the Worker cron runs */15 since
   // 2026-11-21; it ran every minute before that — see the DO-burn fix).
   async scheduled(ev, env, ctx) {
+    globalThis.__julieCtx = ctx; // leg-a: coalesce flush waitUntil on cron path too
     env = wrapEnv(env);
     ctx.waitUntil(fetch((env.CALL_URL || CALL_URL) + "/health").then(r => r.ok ? null : env.KV.put("dbg:callping", `${new Date().toISOString()} ${r.status}`, { expirationTtl: 86400 * 2 })).catch(e => env.KV.put("dbg:callping", `${new Date().toISOString()} err ${String((e && e.message) || e).slice(0, 80)}`, { expirationTtl: 86400 * 2 }).catch(() => {}))); // quota audit: success ping was an unconditional DO write every */15 cron; only failures are news
     // v39 Phase 2: autonomous key-health + usage check for every user with
