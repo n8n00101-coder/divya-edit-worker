@@ -451,6 +451,13 @@ def _probe_duration(path):
 
 async def _tts_beats(workdir):
     import edge_tts
+    _ca = os.environ.get("SSL_CERT_FILE")
+    if _ca and os.path.isfile(_ca):  # local runner egress proxy CA
+        try:
+            from edge_tts.network import SSL_CTX
+            SSL_CTX.load_verify_locations(cafile=_ca)
+        except Exception:
+            pass
     files = []
     for i, (text, *_rest) in enumerate(BEATS):
         out = os.path.join(workdir, f"voice_{i}.mp3")
