@@ -897,6 +897,45 @@ async def _samecode_job_run(j, wa, note):
             pass
 
 
+async def blueprint_job(j, wa, note):
+    """Blueprint360 order (2027-01-02): dispatch BEFORE teardown/
+    templates. Jet-engine builder wired (engines/blueprint_jet);
+    any other blueprint subject fails closed with the exact wall —
+    never falls through to generic create, never fakes a video."""
+    import asyncio as _aio, hashlib as _hl
+    text = (str(j.get("brief") or "") + " " + str(j.get("user_prompt") or "")).lower()
+    if "jet" not in text:
+        app_state("failed", "Blueprint360: jet engine builder matrame wired undhi — ee subject builder inka ledhu, generic video ivvanu.")
+        return
+    wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"),
+                      f"blueprint_{JOB}")
+    os.makedirs(wd, exist_ok=True)
+    app_state("working", "Blueprint jet engine render start — camera part daggaraki move ayyi pause chesi explain chesthundhi, captions levu")
+    try:
+        from engines.blueprint_jet import render as _bp_render
+        res = await _aio.to_thread(_bp_render, wd)
+    except Exception as e:
+        app_state("failed", f"Blueprint jet render fail — fake video ivvanu: {str(e)[:230]}")
+        return
+    mp4, qc = res["mp4"], res["qc"]
+    print("blueprint qc", qc, "beats", res["beat_durs"], flush=True)
+    up = fit_size(mp4, 23)
+    sha = _hl.sha256(open(up, "rb").read()).hexdigest()[:16]
+    rr = httpx.post(f"{WORKER}/api/runner/result",
+        params={"job": JOB, "name": "blueprint-jet",
+                "note": (f"Blueprint jet engine ready: {qc['width']}x{qc['height']} "
+                         f"{qc['duration_s']}s voice {res['voice']} no captions "
+                         f"camera move+pause sha256:{sha}")[:290]},
+        content=open(up, "rb").read(),
+        headers={"x-runner-key": KEY, "content-type": "video/mp4"},
+        timeout=300)
+    print("blueprint upload", rr.status_code, sha, flush=True)
+    if rr.status_code != 200:
+        app_state("failed", f"Blueprint video ready kaani upload fail ({rr.status_code}).")
+        return
+    mark_result_delivered()
+    app_state("done", f"Blueprint jet engine video ready — {qc['duration_s']}s, 1920x1080, voice tho, captions levu")
+
 async def teardown_job(j, wa, note):
     """Teardown/size order (2026-12-30): dispatch BEFORE templates/
     generic create. Builds manifest + validates gates in code
@@ -1111,6 +1150,8 @@ async def _run_job(j):
             return await samecode_job(j, wa, note)
         if j.get("mode") == "create" and "REALMODEL:on" in str(j.get("brief") or ""):
             return await realmodel_job(j, wa, note)
+        if j.get("mode") == "create" and "BLUEPRINT360:on" in str(j.get("brief") or ""):
+            return await blueprint_job(j, wa, note)
         if j.get("mode") == "create" and (
                 __import__("engines.teardown_dispatch", fromlist=["x"]
                            ).is_teardown_order(j.get("brief") or "")
