@@ -454,7 +454,7 @@ async def _tts_beats(workdir):
     files = []
     for i, (text, *_rest) in enumerate(BEATS):
         out = os.path.join(workdir, f"voice_{i}.mp3")
-        await edge_tts.Communicate(text, VOICE, rate="+4%").save(out)
+        await edge_tts.Communicate(text, VOICE, rate="+4%", proxy=os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")).save(out)  # jan2 local runner: ws needs explicit proxy
         if not os.path.isfile(out) or os.path.getsize(out) < 1000:
             raise RuntimeError(f"edge_tts empty audio beat {i}")
         files.append(out)
