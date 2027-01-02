@@ -12059,7 +12059,14 @@ async function maybeAutoAddServers() {
   // pool-exhausted / server sweep malli try chesthundhi).
   if (Date.now() - autoAddAt < 10 * 60000) return;
   autoAddAt = Date.now();
-  try { await api("servers/provision", { method: "POST", json: { backup: true } }); } catch {}
+  // jan2: autoAdd flag pampaka pothe server cap/intent theliyadhu;
+  // order fail aithe throttle reset — lekapothe pool motham dead
+  // unna 10 min wait eh, Ajju rule ki against. Pool exhausted event
+  // episode ki okkasari maatrame kabatti retry bounded eh.
+  try {
+    const d = await api("servers/provision", { method: "POST", json: { backup: true, autoAdd: true } });
+    if (!d || (!d.ok && !d.pending && !d.alreadyRunning && !d.alreadySetUp)) autoAddAt = 0;
+  } catch { autoAddAt = 0; }
 }
 function renderServerPool() {
   const list = $("#serverPoolList");

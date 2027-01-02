@@ -107,8 +107,14 @@
     }
     function markOk(server) { delete fail[server.id]; delete limitDead[server.id]; exhaustedNotified = false; delete probeCache[server.id]; }
     function allLimitDead() { return servers.length > 0 && servers.every(s => limitDead[s.id]); }
-    function maybeEmitExhausted() {
-      if (!allLimitDead() || exhaustedNotified) return;
+    function maybeEmitExhausted(allDown) {
+      // jan2 Ajju order: limit ayithe wait/report kaadhu, instant
+      // shift, workout avvakapothe instant ga inko server add.
+      // Mundhu emit only when EVERY server limitDead — network/500
+      // all-down ki auto-add trigger eppudu fire avvaledhu, app wait
+      // chesedhi. Ippudu anni servers try chesi fail aithe (kind
+      // edaina) okkasari pool-exhausted fire avuthundhi.
+      if ((!allLimitDead() && !allDown) || exhaustedNotified) return;
       exhaustedNotified = true;
       onStatus({ type: "pool-exhausted", kind: "serverLimit", servers: servers.length });
     }
@@ -242,7 +248,7 @@
           err.attempts = [];
           err.kind = kinds.includes("serverLimit") ? "serverLimit" : "server";
           err.hardStop = true;
-          maybeEmitExhausted();
+          maybeEmitExhausted(true);
           onStatus({ type: "all-down", attempts, kind: err.kind, hardStop: true });
           throw err;
         }
@@ -299,7 +305,7 @@
         // generic 500, so the UI can name the real cause.
         try { const pd = await probeDetail(servers[0]); if (pd.kind === "serverLimit") err.kind = "serverLimit"; } catch {}
       }
-      maybeEmitExhausted();
+      maybeEmitExhausted(attempts.length > 0);
       onStatus({ type: "all-down", attempts, kind: err.kind });
       throw err;
     }
