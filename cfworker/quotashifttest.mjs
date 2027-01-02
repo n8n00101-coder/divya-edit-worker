@@ -89,5 +89,34 @@ const servers = [
   T("auto-add throttle resets on failure", !!fn && /autoAddAt = 0/.test(fn[0]));
 }
 
+// 6) same-account register health (jan2 live root): worker->same
+//    account workers.dev subrequest blocked; definitive quota-dead
+//    JSON maatrame reject, unreachable same-account accept (app
+//    pool probe phone nunchi verify chesthundhi).
+{
+  const src = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
+  const fn = src.match(/function sameAccountWorkersDev[\s\S]*?\n}\n/)[0];
+  const healthFn = src.match(/async function serverHealthOk[\s\S]*?\n}\n/)[0];
+  let mode = "unreachable";
+  const cloudFetch = async () => {
+    if (mode === "unreachable") return null;
+    if (mode === "dead") return { ok: false, status: 503, json: async () => ({ ok: false, state: false }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, state: true }) };
+  };
+  const { serverHealthOk } = new Function("cloudFetch",
+    fn + healthFn + "; return { serverHealthOk };")(cloudFetch);
+  const env = { WORKER_URL: "https://divya.n8n00101.workers.dev" };
+  T("same-account unreachable accepted",
+    await serverHealthOk("https://divya-jan2.n8n00101.workers.dev/api", env) === true);
+  T("cross-account unreachable rejected",
+    await serverHealthOk("https://julie-backup-4.blindworld632.workers.dev/api", env) === false);
+  mode = "dead";
+  T("definitive quota-dead rejected even same-account",
+    await serverHealthOk("https://divya-jan2.n8n00101.workers.dev/api", env) === false);
+  mode = "ok";
+  T("healthy accepted",
+    await serverHealthOk("https://julie-backup-4.blindworld632.workers.dev/api", env) === true);
+}
+
 console.log(`${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);

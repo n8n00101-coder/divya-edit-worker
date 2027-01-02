@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2027-01-02-quota-shift-1" // speckit-25 legakv coalesce + legB server-order/waitingReason/large-msg + claim-1 mini-task lease merge (jan2 deploy) // // leg-a: facade write-coalescing (onboard/link/consent/keysqueue/acct) + identical-put skip + sweep dbg visibility; puts signup 36->28 profiled // speckit-24 quotafix // pixel jan1: image order wholetask guard + i2v-video Wan image wire + Kaggle-in-Julie pending // speckit-19 keys mini-task duplicate race root: scan-then-put dedupe concurrent creates (runner progress + status poll) rendu miss ayyi paused-captcha:nvidia rendu queue (jan1 0834 live); keysProvider task deterministic id ptkeys-<prov> — race unna okka KV record maatrame // speckit-18 own-CF #3 misroute root: normalized cloudflareai unna kuda setupProviderInText id-loop cloudflare (server) mundhu match -> pendingExplicit orphan, job start avvaledu (jan1 0534 live); cloudflareai explicit check id-loop mundu (jan1); // phonetask scan parity: dedupe/control/cleanup/own-server paths kuda phoneTaskScan 200 (speckit-11 claim/status maatrame, migilina limit20/50 window lo live task miss -> duplicates/stale paused) (jan1) // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
+const JULIE_BUILD = "2027-01-02-quota-shift-2" // speckit-25 legakv coalesce + legB server-order/waitingReason/large-msg + claim-1 mini-task lease merge (jan2 deploy) // // leg-a: facade write-coalescing (onboard/link/consent/keysqueue/acct) + identical-put skip + sweep dbg visibility; puts signup 36->28 profiled // speckit-24 quotafix // pixel jan1: image order wholetask guard + i2v-video Wan image wire + Kaggle-in-Julie pending // speckit-19 keys mini-task duplicate race root: scan-then-put dedupe concurrent creates (runner progress + status poll) rendu miss ayyi paused-captcha:nvidia rendu queue (jan1 0834 live); keysProvider task deterministic id ptkeys-<prov> — race unna okka KV record maatrame // speckit-18 own-CF #3 misroute root: normalized cloudflareai unna kuda setupProviderInText id-loop cloudflare (server) mundhu match -> pendingExplicit orphan, job start avvaledu (jan1 0534 live); cloudflareai explicit check id-loop mundu (jan1); // phonetask scan parity: dedupe/control/cleanup/own-server paths kuda phoneTaskScan 200 (speckit-11 claim/status maatrame, migilina limit20/50 window lo live task miss -> duplicates/stale paused) (jan1) // google/meta oauth state exchange-tharvatha delete (tap burn root) + seal-path settle parity: POST openrouter/keys-save/keys-test/gemini-provision (jan1) // speckit-15 openrouter one-tap settle gap: verify-fail kuda settle attempt (settleChainKey live-probe), auth callback state-delete-after-exchange + retry + settle parity (jan1) // speckit-14 // no-chain status paused mini waitingReason+teach-first note (jan1 probe) // speckit-13 keys order needsGmailConnect upfront // chain status waitingReason/executor paused lo kuda (jan1) // speckit-11 // mini claim list-window root: phoneTaskScan limit200/100 (jan1) // speckit-10 AI21 signin-page stall fix setup.py lo: wait heartbeat+budget cap+redirect gate inputs leg remove (Jan1) // speckit-9 paused-email mini route feed nunchi kuda (kitten-error gate miss root, Jan1) // speckit-8 degraded-old pool host (503 version) kuda oldCode + cfDirectDeploy no-gh-creds exact gate (Jan1) // speckit-7 latest-unknown stall break: GH fetch fail aithe sibling host (primary/divya-app) version tho compare chesi oldCode decide (Jan1) // speckit-6 paused-chain + OWNER_EMAILS seed // sweep gates fix: latest-build unknown/retry trace, chain-live dbg, KV binding reuse, autobackup throttle 10min (Jan1) // hanzoretry-1 + mc pending wipe fix (pa-evening: rec2 second chatPendingJob KV-EC lo fresh record, mcStartPending wipe, status not-started) // // skillpack-1 + hanzo code-send transient 5xx retry (Dec31 evening: okka 502 terminal failed, provider down/up flap) // speckit-2 + mc pending-record synchronous save + status stale re-drive (pa-retest-1241 orphan root) // speckit-1 + step3fix: multicloud order budget/waitUntil + GH dispatch timeouts + hanzo stale re-drive (Dec31) // selfheal-1 + Spec Kit SPEC-FIRST brain gate (Ajju Dec 31)
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -26367,17 +26367,41 @@ function serverBaseOk(base) {
   if (!/^https:\/\/[a-z0-9.-]+(\/[a-z0-9._-]+)*\/api$/i.test(base)) return "";
   return base;
 }
+function sameAccountWorkersDev(base, env) {
+  // jan2 live root: worker nunchi same-account workers.dev ki
+  // subrequest CF block chesthundhi — own-account backup register
+  // health check eppudu fail ayyedhi, pool loki add avvaledhu.
+  // Cross-account (blindworld) register ok ayyindhi, same-account
+  // (divya/divya-jan2) rendu fail. Account suffix match = Julie
+  // family worker ani strong signal; nijam health ni app pool
+  // probe phone nunchi verify chesthundhi shift mundhu.
+  try {
+    const host = new URL(base).hostname;
+    const self = String((env && env.WORKER_URL) || globalThis.__julieSelfOrigin || "");
+    const selfHost = self ? new URL(self).hostname : "";
+    const suffix = h => h.endsWith(".workers.dev") ? h.split(".").slice(1).join(".") : "";
+    return !!suffix(host) && suffix(host) === suffix(selfHost);
+  } catch { return false; }
+}
 async function serverHealthOk(base, env) {
   // 2026-12-15 live proof: every backup answered health-state 503
   // {ok:false,state:false} while plain /health (no state touch) can
   // still 200. The old fallback called a state-dead server healthy.
   // health-state is definitive when it answers; only a 404 (legacy
   // worker without the route) may fall back; unreachable = unhealthy.
+  // jan2: same-account unreachable maatrame exception (painna root);
+  // definitive quota-dead JSON answer vaste reject eh.
   try {
     const r = await cloudFetch(env, base + "/health-state", {});
-    if (r && r.status !== 404) { const d = await r.json().catch(() => null); return !!(r.ok && d && d.ok === true); }
-  } catch { return false; }
-  try { const r = await cloudFetch(env, base + "/health", {}); return !!(r && r.ok); } catch { return false; }
+    if (r && r.status !== 404) {
+      const d = await r.json().catch(() => null);
+      if (r.ok && d && d.ok === true) return true;
+      if (d && d.ok === false && d.state === false) return false;
+      return sameAccountWorkersDev(base, env);
+    }
+    if (!r) return sameAccountWorkersDev(base, env);
+  } catch { return sameAccountWorkersDev(base, env); }
+  try { const r = await cloudFetch(env, base + "/health", {}); return !!(r && r.ok) || sameAccountWorkersDev(base, env); } catch { return sameAccountWorkersDev(base, env); }
 }
 async function serversRegister(env, n, body) {
   const base = serverBaseOk(body && body.base);

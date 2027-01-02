@@ -51,6 +51,6 @@ store = [];
 const r4 = await miniTaskClaim({}, "u1", "native-mini-poller");
 T("handler empty tasks array", r4.ok && Array.isArray(r4.tasks) && r4.tasks.length === 0);
 T("route in auth scope", src.includes('p === "mini-task/claim"') && src.indexOf('p === "mini-task/claim"') > src.indexOf("const u = await appAuth(env, req);"));
-T("build bumped", src.includes('"2027-01-02-quota-shift-1"'));
+T("build bumped", src.includes('"2027-01-02-quota-shift-2"'));
 console.log(`${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);
